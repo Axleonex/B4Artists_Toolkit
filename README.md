@@ -2,7 +2,7 @@
 
 Two animation add-ons for **Bforartists** (the Blender fork), plus an optional rigging add-on, BoneCraft. All of them are **Bforartists-exclusive** — they do not run on standard Blender.
 
-| Tool | Version | What it does |
+| Tool | Published version | What it does |
 |---|---|---|
 | **Anim Assist** | 12.11.1 | Animation tools for key editing, breakdowns, retiming, matching, mirroring, baking, layers and lipsync. Seven Timeline families expose 96 searchable actions. Ten configurable numeric tools offer inline or popout sliders in a row at the bottom of the Timeline, with per-tool settings and user-named layouts. A stage dropdown (All, Block, Spline, Polish, Deliver) gives each animation phase its own customisable toolset; Find searches every tool and Hover Explainers can be Full, Short or Off. Includes editor-specific NLA, Graph and Dope Sheet sidebars, plus adaptive Drivers controls for response curves, native settings and diagnostics. Inspired by Maya's AnimBot. |
 | **Ghost Tool** | 4.3.3 | Direct viewport tools with hold-open settings, separate Before/Ahead sample counts, persistent marker dragging and explicit Wire/Solid styles. Ghost keyframe visualization and manipulation: generates draggable in-between markers in 3D space and recalculates f-curves live. Includes onion skinning, motion trails, easing presets, snapshots, Physics Feel archetypes, and Visual Diff Mode. Persistent Top Toolbar, right sidebar and left Tool Shelf locations share feature controls. Marker and Compare target names fold independently. Cached visibility controls preserve previews. Ghosts pause during native gestures and refresh after animation edits settle. Live marker and skin updates default off. |
@@ -43,7 +43,7 @@ export/cleanup from Pose and Edit Mode. [Release notes](docs/bonecraft/releases/
 
 ## Documentation
 
-Human-readable manuals are in [`docs/`](docs/):
+Manuals are in [`docs/`](docs/). The Anim Assist source on this branch is the 12.11.2 candidate. See its [English guide](docs/anim_assist/AnimAssist_User_Manual.md) and [six translated guides](docs/anim_assist/translations/README.md).
 
 - [Anim Assist 12.11.1](anim_assist/CHANGELOG.md#12111-timeline-undo-history) removes duplicate Undo entries from Find and native menu actions while preserving direct toolbar and slider history.
 - [Anim Assist 12.11.0](anim_assist/CHANGELOG.md#12110-adaptive-drivers-editor) adapts the sidebar and header menu to Drivers mode, adds driver response editing and selected-driver diagnostics, and opens native driver settings. Existing animation-editor layouts remain available in their own modes.
