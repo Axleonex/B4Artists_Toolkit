@@ -1,9 +1,9 @@
 # Anim Assist 12.11.2 candidate documentation
 
-This edition covers the local, unpublished 12.11.2 candidate. The published standalone download remains at 12.11.1.
+This edition covers the Anim Assist 12.11.2 prerelease.
 
 - [English user manual](AnimAssist_User_Manual.md) · [English PDF](AnimAssist_User_Manual.pdf)
-- [Download the published 12.11.1 standalone add-on ZIP](https://raw.githubusercontent.com/Axleonex/B4Artists_Toolkit/main/releases/b4_anim_assist_v12.11.1.zip)
+- [Download the Anim Assist 12.11.2 prerelease ZIP](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/anim-assist-v12.11.2/b4_anim_assist_v12.11.2.zip)
 - [12.11.1 release notes](releases/12.11.1/RELEASE-NOTES.md) · [Current changelog](../../anim_assist/CHANGELOG.md)
 - [Recorded 12.11.0 Drivers qualification](releases/12.11.0/qualification.md)
 - Historical: [12.10.0 stage-toolset qualification](releases/12.10.0/qualification.md) · [12.9.1 stage qualification](releases/12.9.1/qualification.md) · [12.8.0 editor qualification](releases/12.8.0/qualification.md)

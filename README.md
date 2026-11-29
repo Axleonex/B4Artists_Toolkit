@@ -16,11 +16,11 @@ If you hit an issue, please open an [issue](https://github.com/Axleonex/B4Artist
 
 ## Download
 
-Install add-on ZIPs directly in your existing Bforartists installation.
+Install add-on ZIPs directly in your existing Bforartists installation. The Anim Assist candidate is a prerelease. [Download the stable 12.11.1 ZIP](https://raw.githubusercontent.com/Axleonex/B4Artists_Toolkit/main/releases/b4_anim_assist_v12.11.1.zip) if you prefer the stable release.
 
 | Add-on | Direct download |
 |---|---|
-| Anim Assist 12.11.1 | [b4_anim_assist_v12.11.1.zip](releases/b4_anim_assist_v12.11.1.zip?raw=true) |
+| Anim Assist 12.11.2 candidate | [b4_anim_assist_v12.11.2.zip](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/anim-assist-v12.11.2/b4_anim_assist_v12.11.2.zip) |
 | Ghost Tool 4.3.3 | [b4_ghost_tool_v4.3.3.zip](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/ghost-v4.3.3/b4_ghost_tool_v4.3.3.zip) |
 | BoneCraft 9.2.19 | [BoneCraft-BFA-9.2.19.zip](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.2.19/BoneCraft-BFA-9.2.19.zip) |
 

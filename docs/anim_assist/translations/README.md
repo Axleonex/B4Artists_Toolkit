@@ -2,7 +2,7 @@
 
 These six editions follow the current [English guide](../AnimAssist_User_Manual.md). Each preserves its 36 headings, 180 numbered steps, seven tables, code examples and 46 inline figures.
 
-The guides cover the local, unpublished 12.11.2 candidate. The public standalone ZIP remains at 12.11.1; these documentation files do not publish or update that download.
+The guides cover the 12.11.2 prerelease. [Download the standalone add-on ZIP](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/anim-assist-v12.11.2/b4_anim_assist_v12.11.2.zip).
 
 | Language | Read online | PDF |
 |---|---|---|

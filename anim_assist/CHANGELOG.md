@@ -2,7 +2,7 @@
 
 - Set up the speaker sound strip with current or older Sequence Editor collections.
 - Create the first strip in an empty editor and keep occupied channels clear.
-- Local candidate; publication is pending.
+- Includes interface translations for Simplified Chinese, French, Japanese, Korean, Brazilian Portuguese, and Spanish.
 
 # 12.11.1 Timeline Undo history
 
