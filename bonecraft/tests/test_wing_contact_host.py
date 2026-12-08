@@ -61,10 +61,11 @@ def _select_rig(rig):
     bpy.context.view_layer.objects.active = rig
 
 
-def _make_demo(shoulder_y=0.30):
+def _make_demo(shoulder_y=0.30, span_scale=1.0, anchor_y=0.0, three_bones=False):
     scene = bpy.context.scene
     for obj in tuple(scene.objects):
         bpy.data.objects.remove(obj, do_unlink=True)
+    scene.timeline_markers.clear()
     scene.frame_start = 1
     scene.frame_end = 60
     data = bpy.data.armatures.new("Courier Wing")
@@ -75,10 +76,15 @@ def _make_demo(shoulder_y=0.30):
     _select_rig(rig)
     bpy.ops.object.mode_set(mode='EDIT')
     shoulder = data.edit_bones.new("Wing Shoulder")
-    shoulder.head, shoulder.tail = (0, 0, 0), (1.45, shoulder_y, 0)
+    shoulder.head, shoulder.tail = (0, 0, 0), (1.45 * span_scale, shoulder_y, 0)
+    tip_parent = shoulder
+    if three_bones:
+        tip_parent = data.edit_bones.new("Wing Mid")
+        tip_parent.head, tip_parent.tail = shoulder.tail, (2.1 * span_scale, shoulder_y * .65, 0)
+        tip_parent.parent, tip_parent.use_connect = shoulder, True
     tip = data.edit_bones.new("Wing Tip")
-    tip.head, tip.tail = shoulder.tail, (2.8, 0, 0)
-    tip.parent, tip.use_connect = shoulder, True
+    tip.head, tip.tail = tip_parent.tail, (2.8 * span_scale, 0, 0)
+    tip.parent, tip.use_connect = tip_parent, True
     bpy.ops.object.mode_set(mode='OBJECT')
 
     control = _object("Wing Control | Free Pose", 'CIRCLE', 0.17, (2.50, 0.20, 0))
@@ -93,7 +99,7 @@ def _make_demo(shoulder_y=0.30):
     wing = rig.pose.bones["Wing Tip"]
     ik = wing.constraints.new('IK')
     ik.name = "Native Wing IK"
-    ik.chain_count = 2
+    ik.chain_count = 3 if three_bones else 2
     ik.target = control
     ik.use_stretch = False
     ik.iterations = 100
@@ -102,9 +108,12 @@ def _make_demo(shoulder_y=0.30):
         bone.lock_ik_x, bone.lock_ik_y = True, True
         bone.ik_stretch = 0.0
 
-    _keys(control, [(1, (2.50, .20, 0)), (12, (2.50, .20, 0)), (29, (2.62, .20, 0)),
+    def trajectory(obj, points):
+        _keys(obj, [(frame, (x * span_scale, y + anchor_y, z)) for frame, (x, y, z) in points])
+
+    trajectory(control, [(1, (2.50, .20, 0)), (12, (2.50, .20, 0)), (29, (2.62, .20, 0)),
                     (30, (2.62, .20, 0)), (42, (1.32, .65, 0)), (60, (1.32, .65, 0))])
-    _keys(prop, [(1, (2.50, .20, 0)), (12, (2.50, .20, 0)), (20, (2.36, .43, 0)),
+    trajectory(prop, [(1, (2.50, .20, 0)), (12, (2.50, .20, 0)), (20, (2.36, .43, 0)),
                  (27, (2.62, .20, 0)), (30, (2.62, .20, 0)), (42, (2.92, -.18, 0)),
                  (60, (3.08, -.28, 0))])
 
@@ -114,11 +123,19 @@ def _make_demo(shoulder_y=0.30):
     sand = _material("Prop · Amber", (0.97, 0.48, 0.18, 1))
     _panel("Courier shoulder housing", [(-.82, -.23), (-.49, -.46), (.11, -.31),
                                        (.22, .12), (-.13, .39), (-.62, .32)], graphite)
-    shoulder_panel = _panel("Wing inboard panel", [(0, -.09), (1.39, shoulder_y - .12),
-                                                  (1.57, shoulder_y + .02), (.63, .58), (.03, .14)],
-                            teal, rig, "Wing Shoulder")
-    outer_panel = _panel("Wing outboard panel", [(1.42, shoulder_y - .08), (2.8, -.05),
-                                                 (2.81, .05), (2.07, .40), (1.53, shoulder_y + .16)],
+    shoulder_panel = _panel("Wing inboard panel", [(x * span_scale, y) for x, y in
+                            [(0, -.09), (1.39, shoulder_y - .12), (1.57, shoulder_y + .02),
+                             (.63, .58), (.03, .14)]], teal, rig, "Wing Shoulder")
+    if three_bones:
+        middle_panel = _panel("Wing middle panel", [(x * span_scale, y) for x, y in
+                              [(1.43, shoulder_y - .07), (2.10, shoulder_y * .65 - .08),
+                               (2.17, shoulder_y * .65 + .07), (1.56, shoulder_y + .14)]],
+                              teal, rig, "Wing Mid")
+        middle_panel.hide_select = True
+    outer_start = 2.10 if three_bones else 1.42
+    outer_panel = _panel("Wing outboard panel", [(x * span_scale, y) for x, y in
+                         [(outer_start, shoulder_y * .65 - .08), (2.8, -.05), (2.81, .05),
+                          (2.25 if three_bones else 2.07, .40), (outer_start + .11, shoulder_y + .16)]],
                          aqua, rig, "Wing Tip")
     pad = _panel("Prop amber contact pad", [(-.04, -.07), (.29, -.13), (.36, -.02), (.22, .10)], sand)
     pad.parent = prop
@@ -219,6 +236,17 @@ def run():
     prop.delta_location.x = 0.0
     print("PASS wing: unreachable pin preserves artist Action and accepted helper, jump reaches first conflict")
 
+    for pose in rig.pose.bones:
+        pose.lock_ik_z = True
+    bpy.ops.boneforge.wing_replan()
+    assert "Pin error" in cfg.issue_message, cfg.issue_message
+    assert cfg.accepted_helper == accepted
+    bpy.ops.boneforge.wing_go_to_conflict()
+    assert rig.data.bones.active.name == cfg.tip_bone
+    for pose in rig.pose.bones:
+        pose.lock_ik_z = False
+    print("PASS wing: locked segments give a first-conflict frame and select the affected control")
+
     _select_rig(rig)
     bpy.ops.object.mode_set(mode='EDIT')
     rig.data.edit_bones["Wing Tip"].roll += 0.5
@@ -272,3 +300,11 @@ def run():
     assert (live - tip).length < 0.007
     assert cfg.ik_control.animation_data.action == original_action
     print("PASS wing: 12-frame retime and 10%-span anchor change rebuild with the same artist Action")
+
+    rig, cfg, prop = _make_demo(shoulder_y=.48, span_scale=.86, anchor_y=.12, three_bones=True)
+    _replan_ok(rig, cfg)
+    tip = _position(rig, 20.5)
+    anchor = cfg.prop_anchor.evaluated_get(bpy.context.evaluated_depsgraph_get()).matrix_world.translation
+    assert (anchor - tip).length < 0.007
+    assert rig.pose.bones["Wing Tip"].constraints[0].chain_count == 3
+    print("PASS wing: a second asset with three joints, shorter span and a displaced anchor replans")

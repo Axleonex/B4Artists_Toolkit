@@ -19,7 +19,8 @@ from first principles / public rigging references with BoneCraft-native
 bone names. No third-party rig source or asset is used. Runs only under
 the Bforartists guard.
 """
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+import json
 
 from .components import BuildPlan, CollectionDef
 from .components import spine as _spine
@@ -187,6 +188,21 @@ def apply_build_plan(plan, armature_obj, context=None):
     except Exception:
         import traceback
         traceback.print_exc()
+
+    # Keep a small versioned record of the actual (possibly fitted) build inputs.
+    # Bone IDs refer to the builder's roles and survive a later display-name edit.
+    for definition in plan.bones:
+        bone = arm.bones[definition.name]
+        if "bonecraft_control_id" not in bone:
+            bone["bonecraft_control_id"] = definition.name
+    armature_obj["bonecraft_build_inputs"] = json.dumps({
+        "schema": 1,
+        "bones": [asdict(bone) for bone in plan.bones],
+        "control_ids": {
+            definition.name: arm.bones[definition.name]["bonecraft_control_id"]
+            for definition in plan.bones if definition.collection not in ("Deform", "MCH")
+        },
+    }, separators=(",", ":"), sort_keys=True)
 
     context.view_layer.objects.active = prev_active
     return plan
