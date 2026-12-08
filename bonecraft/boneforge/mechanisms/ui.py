@@ -11,7 +11,7 @@ from bpy.types import Menu, Operator, Panel, UIList
 
 from boneforge.core.helpers import draw_helper, helpers_on
 from boneforge.i18n import T
-from boneforge.mechanisms import build, model, parts, records
+from boneforge.mechanisms import build, model, parts, records, wing_contact
 
 _SPACE, _REGION, _CAT = 'VIEW_3D', 'UI', 'BoneCraft'
 ICONS = {"HINGE": 'CON_ROTLIKE', "SLIDE": 'CON_LOCLIKE', "TELESCOPE": 'CON_SIZELIKE',
@@ -117,6 +117,10 @@ def explain(arm, rid):
 def draw_root(layout, context):
     arm, rec = _rig(context)
     if arm is None:
+        if (wing_contact.active_rig(context) is not None
+                and context.active_object.bonecraft_wing_contact.tip_bone):
+            draw_helper(layout, context, T("Open Wing Contact to plan a pin on this armature."))
+            return
         ob = context.active_object
         if ob is not None and ob.type == 'MESH':
             draw_helper(layout, context, T("Turn hard-surface parts into a moving rig."),
@@ -475,7 +479,7 @@ class BF_PT_mech(Panel):
         draw_root(self.layout, context)
 
 
-def _sub(idname, label, order, fn):
+def _sub(idname, label, order, fn, wing=False):
     def draw_header(self, context):
         self.layout.label(text=T(label))
 
@@ -483,12 +487,13 @@ def _sub(idname, label, order, fn):
         fn(self.layout, context)
 
     def poll(cls, context):
-        return records.active_rig(context) is not None
+        return (wing_contact.active_rig(context) if wing else records.active_rig(context)) is not None
 
     return type(idname, (Panel,), {
         "bl_label": " ", "bl_idname": idname, "bl_space_type": _SPACE, "bl_region_type": _REGION,
         "bl_category": _CAT, "bl_parent_id": "BF_PT_mech", "bl_order": order,
-        "draw_header": draw_header, "draw": draw, "poll": classmethod(poll)})
+        "draw_header": draw_header, "draw": draw, "poll": classmethod(poll),
+        **({"bl_options": {"DEFAULT_CLOSED"}} if wing else {})})
 
 
 BF_PT_mech_parts = _sub("BF_PT_mech_parts", "1. Parts", 1, draw_parts)
@@ -496,9 +501,11 @@ BF_PT_mech_links = _sub("BF_PT_mech_links", "2. Joints & Links", 2, draw_links)
 BF_PT_mech_sequences = _sub("BF_PT_mech_sequences", "3. Sequences", 3, draw_sequences)
 BF_PT_mech_controls = _sub("BF_PT_mech_controls", "4. Controls", 4, draw_controls)
 
+BF_PT_mech_wing = _sub("BF_PT_mech_wing", "Wing Contact", 5, wing_contact.draw, wing=True)
+
 classes = (BC_UL_mech_parts, BC_UL_mechs, BC_UL_mech_sequences, BC_UL_mech_forms,
            BC_MT_mech_add_joint, BC_MT_mech_add_link, BC_MT_mech_parent, BC_OT_mech_set_parent,
-           BF_PT_mech, BF_PT_mech_parts, BF_PT_mech_links, BF_PT_mech_sequences, BF_PT_mech_controls)
+           BF_PT_mech, BF_PT_mech_parts, BF_PT_mech_links, BF_PT_mech_sequences, BF_PT_mech_controls, BF_PT_mech_wing)
 
 
 def register():

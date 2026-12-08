@@ -9,7 +9,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 # Blender-side submodules, registered in this order (Task 9 onward add to it).
-_SUBMODULES = ("records", "build", "ops", "test_sweep", "guide", "ui", "validate", "tools")
+_SUBMODULES = ("records", "build", "ops", "test_sweep", "guide", "wing_contact", "ui", "validate", "tools")
 
 
 def register():
