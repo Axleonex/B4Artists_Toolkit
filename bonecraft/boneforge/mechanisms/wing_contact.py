@@ -4,12 +4,12 @@ import math
 from dataclasses import dataclass
 
 import bpy
-from bpy.props import FloatProperty, IntProperty, PointerProperty, StringProperty
+from bpy.props import BoolProperty, FloatProperty, IntProperty, PointerProperty, StringProperty
 
 from boneforge.core import rig_ops
 from boneforge.core.helpers import draw_wrapped
 from boneforge.i18n import T
-from boneforge.mechanisms.recipes.wing_contact import pin_keys, segment_hits_box
+from boneforge.mechanisms.recipes.wing_contact import opposite_pole, pin_keys, segment_hits_box
 
 
 _ACTION_TAG = "wing-contact"
@@ -22,6 +22,7 @@ class Conflict:
     frame: float
     bone: str
     message: str
+    clearance: bool = False
 
 
 def active_rig(context):
@@ -43,10 +44,14 @@ def _ancestors(obj):
         current = current.parent
 
 
-def _chain(tip, target):
-    ik = next((con for con in tip.constraints if con.type == 'IK'
+def _native_ik(tip, target):
+    return next((con for con in tip.constraints if con.type == 'IK'
                and con.target == target and not con.subtarget and not con.mute
                and con.use_tail and con.chain_count in (2, 3)), None)
+
+
+def _chain(tip, target):
+    ik = _native_ik(tip, target)
     if ik is None:
         raise ValueError(T("The Wing Tip needs a native 2- or 3-bone IK constraint using the IK Control."))
     bones = [tip]
@@ -98,31 +103,23 @@ def _validate_setup(context, rig, settings):
     return _chain(tip, target)
 
 
-def _new_helper(context, rig, settings):
-    helper = bpy.data.objects.new(f"{rig.name} Wing Contact", None)
+def _motion_helper(context, rig, name, key, weights, positions):
+    helper = bpy.data.objects.new(f"{rig.name} {name}", None)
     helper["bc_wing_owner"] = rig
     helper["pin_weight"] = 0.0
     helper.hide_render = True
     context.scene.collection.objects.link(helper)
     try:
         animation = helper.animation_data_create()
-        action, slot = rig_ops.ensure_action(f"{rig.name} Wing Pin", _ACTION_TAG, "pin",
-                                             _WEIGHT, 0, pin_keys(settings.attach_frame, settings.release_frame))
+        action, slot = rig_ops.ensure_action(helper.name, _ACTION_TAG, key, _WEIGHT, 0, weights)
         animation.action = action
         animation.action_slot = slot
         bag = action.layers[0].strips[0].channelbag(slot)
-        positions = []
-        for tick in range(2 * settings.attach_frame, 2 * settings.release_frame + 1):
-            value = tick / 2
-            _frame(context.scene, value)
-            depsgraph = context.evaluated_depsgraph_get()
-            anchor = settings.prop_anchor.evaluated_get(depsgraph)
-            positions.append((value, anchor.matrix_world.translation.copy()))
         for axis in range(3):
             curve = bag.fcurves.new("location", index=axis)
             for value, position in positions:
-                key = curve.keyframe_points.insert(value, position[axis], options={'FAST'})
-                key.interpolation = 'LINEAR'
+                keyframe = curve.keyframe_points.insert(value, position[axis], options={'FAST'})
+                keyframe.interpolation = 'LINEAR'
             curve.update()
         helper.hide_set(True)
     except Exception:
@@ -131,14 +128,52 @@ def _new_helper(context, rig, settings):
     return helper
 
 
+def _new_helper(context, rig, settings):
+    attach, release = settings.attach_frame, settings.release_frame
+    positions = []
+    for tick in range(2 * attach, 2 * release + 1):
+        value = tick / 2
+        _frame(context.scene, value)
+        anchor = settings.prop_anchor.evaluated_get(context.evaluated_depsgraph_get())
+        positions.append((value, anchor.matrix_world.translation.copy()))
+    return _motion_helper(context, rig, "Wing Contact", "pin", pin_keys(attach, release), positions)
+
+
+def _pole_control(context, rig, chain, target):
+    ik = _native_ik(chain[0], target)
+    pole = ik.pole_target
+    if (len(chain) != 2 or ik.pole_subtarget or pole is None or pole.type != 'EMPTY'
+            or not pole.is_editable or pole == target or rig in _ancestors(pole)
+            or target in _ancestors(pole) or pole in _ancestors(target)
+            or context.view_layer.objects.get(pole.name) != pole):
+        return None
+    return pole
+
+
+def _alternate_helper(context, rig, root_bone, target, pole):
+    scene = context.scene
+    positions = []
+    for tick in range(2 * scene.frame_start, 2 * scene.frame_end + 1):
+        value = tick / 2
+        _frame(scene, value)
+        depsgraph = context.evaluated_depsgraph_get()
+        evaluated = rig.evaluated_get(depsgraph)
+        origin = evaluated.matrix_world @ evaluated.pose.bones[root_bone].head
+        tip = target.evaluated_get(depsgraph).matrix_world.translation
+        bend = pole.evaluated_get(depsgraph).matrix_world.translation
+        positions.append((value, opposite_pole(origin, tip, bend)))
+    weights = [(scene.frame_start, 1.0, "CONSTANT", "")]
+    return _motion_helper(context, rig, "Wing Bend", "bend", weights, positions)
+
+
 def _drop_helper(helper):
     action = helper.animation_data.action if helper.animation_data else None
     bpy.data.objects.remove(helper, do_unlink=True)
     rig_ops.release_action(action)
 
 
-def _make_constraint(constraint, helper):
-    constraint.name = _CONSTRAINT
+def _make_constraint(constraint, helper, name=_CONSTRAINT):
+    constraint.name = name
     constraint.target = helper
     curve = constraint.driver_add("influence")
     driver = curve.driver
@@ -155,13 +190,12 @@ def _remove_constraint(target, constraint):
     target.constraints.remove(constraint)
 
 
-def _accepted(settings, rig, target):
-    helper = settings.accepted_helper
-    if not settings.accepted_constraint:
+def _received_constraint(rig, target, accepted_target, helper, name):
+    if not name:
         return None
-    if helper is None or helper.get("bc_wing_owner") != rig or settings.accepted_target != target:
+    if target is None or helper is None or helper.get("bc_wing_owner") != rig or accepted_target != target:
         raise ValueError(T("The accepted contact belongs to a different rig or control. Restore those bindings before replanning."))
-    con = target.constraints.get(settings.accepted_constraint)
+    con = target.constraints.get(name)
     if con is None or con.type != 'COPY_LOCATION' or con.target != helper:
         raise ValueError(T("Restore the accepted Wing Contact constraint before replanning."))
     path = con.path_from_id("influence")
@@ -221,7 +255,7 @@ def _sample(context, rig, settings, names):
                 end = transform @ (evaluated.matrix_world @ bone.tail)
                 if segment_hits_box(start, end, minimum, maximum):
                     return Conflict(value, bone.name, T("Wing segment intersects the clearance box {name}.")
-                                    .format(name=box.name))
+                                    .format(name=box.name), clearance=True)
         before, previous = previous, tip
     return None
 
@@ -233,7 +267,13 @@ def replan(context, rig):
     target = settings.ik_control
     try:
         chain = _validate_setup(context, rig, settings)
-        old = _accepted(settings, rig, target)
+        old = _received_constraint(rig, target, settings.accepted_target,
+                                   settings.accepted_helper, settings.accepted_constraint)
+        pole = _pole_control(context, rig, chain, target)
+        if pole == settings.prop_anchor or (pole is not None and pole in _ancestors(settings.prop_anchor)):
+            pole = None
+        old_bend = _received_constraint(rig, pole, settings.accepted_bend_target,
+                                        settings.accepted_bend_helper, settings.accepted_bend_constraint)
         signature = _signature(scene, rig, chain, target)
         if old is not None:
             saved = json.loads(settings.control_signature)
@@ -249,10 +289,13 @@ def replan(context, rig):
         return Conflict(scene.frame_current + scene.frame_subframe, settings.tip_bone, str(exc))
 
     original_frame = scene.frame_current + scene.frame_subframe
-    candidate = helper = None
+    candidate = helper = bend_helper = bend_candidate = None
     old_helper = settings.accepted_helper
     old_mute = old.mute if old is not None else None
     had_animation = target.animation_data is not None
+    had_pole_animation = pole.animation_data is not None if pole else False
+    old_bend_helper = settings.accepted_bend_helper
+    bend_was_muted = old_bend.mute if old_bend is not None else None
     accepted = False
     try:
         helper = _new_helper(context, rig, settings)
@@ -260,7 +303,18 @@ def replan(context, rig):
         _make_constraint(candidate, helper)
         if old is not None:
             old.mute = True
-        issue = _sample(context, rig, settings, [bone.name for bone in chain])
+        if old_bend is not None:
+            old_bend.mute = True
+        names = [bone.name for bone in chain]
+        issue = _sample(context, rig, settings, names)
+        if issue is not None and issue.clearance and settings.try_alternate_bend and pole is not None:
+            try:
+                bend_helper = _alternate_helper(context, rig, names[-1], target, pole)
+            except ValueError as exc:
+                return Conflict(issue.frame, issue.bone, str(exc), clearance=True)
+            bend_candidate = pole.constraints.new('COPY_LOCATION')
+            _make_constraint(bend_candidate, bend_helper, "BC Wing Bend")
+            issue = _sample(context, rig, settings, names)
         if issue is not None:
             return issue
 
@@ -268,13 +322,27 @@ def replan(context, rig):
         settings.accepted_helper = helper
         settings.accepted_target = target
         settings.accepted_constraint = candidate.name
+        settings.accepted_bend_helper = bend_helper
+        settings.accepted_bend_target = pole if bend_candidate else None
+        settings.accepted_bend_constraint = bend_candidate.name if bend_candidate else ""
         accepted = True
+        if old_bend is not None:
+            _remove_constraint(pole, old_bend)
+            _drop_helper(old_bend_helper)
         if old is not None:
             _remove_constraint(target, old)
             _drop_helper(old_helper)
         return None
     finally:
         if not accepted:
+            if bend_candidate is not None:
+                _remove_constraint(pole, bend_candidate)
+            if bend_helper is not None:
+                _drop_helper(bend_helper)
+            if old_bend is not None:
+                old_bend.mute = bend_was_muted
+            if pole is not None and not had_pole_animation and pole.animation_data is not None:
+                pole.animation_data_clear()
             if candidate is not None:
                 _remove_constraint(target, candidate)
             if helper is not None:
@@ -297,6 +365,11 @@ class BC_PG_wing_contact(bpy.types.PropertyGroup):
     attach_frame: IntProperty(name="Attach Frame", default=12, description="First frame pinned to the prop")
     release_frame: IntProperty(name="First Free Frame", default=30,
                                description="First frame controlled only by the artist's keys")
+    try_alternate_bend: BoolProperty(name="Try Alternate Bend", default=False,
+                                    description="Try the other bend across the shot if a two-bone wing with a pole hits clearance")
+    accepted_bend_helper: PointerProperty(type=bpy.types.Object, options={'HIDDEN'})
+    accepted_bend_target: PointerProperty(type=bpy.types.Object, options={'HIDDEN'})
+    accepted_bend_constraint: StringProperty(options={'HIDDEN'})
     accepted_helper: PointerProperty(type=bpy.types.Object, options={'HIDDEN'})
     accepted_target: PointerProperty(type=bpy.types.Object, options={'HIDDEN'})
     accepted_constraint: StringProperty(options={'HIDDEN'})
@@ -377,12 +450,16 @@ def draw(layout, context):
     layout.prop(settings, "attach_frame", text=T("Attach Frame"))
     layout.prop(settings, "release_frame", text=T("First Free Frame"))
     layout.prop(settings, "clearance", text=T("Clearance"))
+    if settings.clearance is not None:
+        layout.prop(settings, "try_alternate_bend", text=T("Try Alternate Bend"))
     layout.separator()
     layout.operator(BC_OT_wing_replan.bl_idname, text=T("Replan Wing Contact"), icon='CON_KINEMATIC')
     if settings.issue_message:
         draw_wrapped(layout, context, T("Frame {frame:g}").format(frame=settings.issue_frame))
         draw_wrapped(layout, context, settings.issue_message, icon='ERROR')
         layout.operator(BC_OT_wing_go_to_conflict.bl_idname, text=T("Go to First Conflict"))
+    elif settings.accepted_bend_helper is not None:
+        draw_wrapped(layout, context, T("Wing contact accepted using the alternate bend."))
     elif settings.accepted_helper is not None:
         draw_wrapped(layout, context, T("Wing contact accepted."))
 

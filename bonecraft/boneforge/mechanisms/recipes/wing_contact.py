@@ -22,3 +22,15 @@ def segment_hits_box(start, end, minimum, maximum):
         if first > last:
             return False
     return True
+
+
+def opposite_pole(root, tip, pole):
+    """Reflect a pole across the root-to-tip line, selecting the other two-link bend."""
+    direction = tip - root
+    if direction.length_squared < 1e-10:
+        raise ValueError("The wing tip is too close to the root to choose a bend.")
+    offset = pole - root
+    projection = direction * (offset.dot(direction) / direction.length_squared)
+    if (offset - projection).length_squared < 1e-10:
+        raise ValueError("The pole is on the wing axis. Move it away from the axis.")
+    return root + 2.0 * projection - offset
