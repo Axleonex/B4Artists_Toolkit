@@ -369,24 +369,31 @@ def _trace_arm(grid, cell, tip, height):
     return wrist, elbow, shoulder, conf
 
 
-def _arm_proportional_joints(centre, sym, tip):
-    """Shoulder / elbow / wrist split along an outstretched arm, to its tip.
+def _arm_proportional_joints(points, centre, sym, front, tip, floor, height):
+    """Recover partially disconnected arms from lateral mesh sections."""
+    span = tip[sym] - centre[sym]
+    z_min = max(floor + 0.43 * height, tip[UP] - 0.12 * height)
+    z_max = max(floor + 0.82 * height, tip[UP] + 0.08 * height)
 
-    Fallback for when the voxel trace is unusable — a thin forearm can break
-    voxel connectivity so every ring centroid lands on the same point, which
-    would otherwise put shoulder, elbow and wrist on top of each other.
-    Proportions: the shoulder sits ~22% of the way from the midline to the
-    fingertip, the hand starts at ~72%, the elbow midway between the two.
-    """
-    sgn = 1.0 if tip[sym] >= centre[sym] else -1.0
-    span = abs(tip[sym] - centre[sym])
+    def section(frac):
+        position = centre[sym] + frac * span
+        band = [p for p in points if abs(p[sym] - position) < 0.035 * height
+                and z_min <= p[UP] <= z_max]
+        joint = list(tip)
+        joint[sym] = position
+        for axis in (front, UP):
+            if band:
+                joint[axis] = _percentile(sorted(_axis_vals(band, axis)), 0.5)
+        return joint
 
-    def at(frac):
-        p = list(tip)
-        p[sym] = centre[sym] + sgn * frac * span
-        return tuple(p)
-
-    return at(0.72), at(0.47), at(0.22)
+    wrist = section(0.78)
+    elbow = section(0.48)
+    inner = section(0.32)
+    shoulder = list(elbow)
+    shoulder[sym] = centre[sym] + 0.18 * span
+    shoulder[front] = 0.5 * (centre[front] + inner[front])
+    shoulder[UP] = elbow[UP] + max(-0.10 * height, min(0.14 * height, elbow[UP] - wrist[UP]))
+    return tuple(wrist), tuple(elbow), tuple(shoulder)
 
 
 def _slice_centre(points, lo_z, hi_z, near=None, radius=None):
@@ -445,18 +452,13 @@ def refine_joints(points, geo):
             wrist, elbow, shoulder, conf = _trace_arm(
                 arm_grid, arm_cell, tip, height)
         except ValueError:
-            wrist, elbow, shoulder = _arm_proportional_joints(c, sym, tip)
+            conf = 0.0
+        if not conf or min((elbow[sym] - shoulder[sym]) * sgn,
+                           (wrist[sym] - elbow[sym]) * sgn) < 0.06 * height:
+            # An occupied island can leave the wrist intact while stacking
+            # both proximal joints on its last ring.
+            wrist, elbow, shoulder = _arm_proportional_joints(points, c, sym, front, tip, floor_z, height)
             conf = 0.42
-        else:
-            span = max(math.dist(shoulder, elbow), math.dist(elbow, wrist),
-                       math.dist(shoulder, wrist))
-            if span < 0.02 * height:
-                # collapsed trace: thin arm broke voxel connectivity and every
-                # ring centroid landed on one point. Proportions beat three
-                # joints stacked on top of each other, and 0.42 keeps them in
-                # the review band instead of looking confident.
-                wrist, elbow, shoulder = _arm_proportional_joints(c, sym, tip)
-                conf = 0.42
         # sanity: a T/A-pose arm runs outward shoulder -> elbow -> wrist and
         # its wrist is well above the floor. Arms hanging down (walk / I-pose)
         # or a body facing sideways break that: say so with a low confidence
@@ -556,7 +558,7 @@ def refine_joints(points, geo):
     out["PELVIS"] = (tuple(pelvis), 0.6)
 
     # --- legs: ankle / knee / hip columns, toe direction from the foot
-    hip_z = pelvis_z - 0.010 * height
+    hip_z = pelvis_z - 0.030 * height
     for positive, side in ((True, "LEFT"), (False, "RIGHT")):
         sgn = 1.0 if positive else -1.0
         sp = [p for p in points if (p[sym] - c[sym]) * sgn > 0.01 * height]
@@ -576,12 +578,12 @@ def refine_joints(points, geo):
         tip = max(foot, key=lambda p: p[front] * fdir)
         ankle = list(ank)
         ankle[UP] = z_at(0.075)
-        toe = [ankle[a] + 0.7 * (tip[a] - ankle[a]) for a in range(3)]
-        toe[UP] = max(toe[UP], floor_z)     # never below the ground plane
+        toe = [ankle[a] + 0.55 * (tip[a] - ankle[a]) for a in range(3)]
+        toe[UP] = max(tip[UP], z_at(0.02))
         heel = list(ankle)
         heel[front] -= fdir * 0.035 * height
         heel[UP] = floor_z
-        knee_z = ankle[UP] + 0.50 * (hip_z - ankle[UP])
+        knee_z = ankle[UP] + 0.47 * (hip_z - ankle[UP])
         kn = _slice_centre(sp, knee_z - 0.02 * height, knee_z + 0.02 * height, ank, r) or ank
         knee = (kn[0], kn[1], knee_z)
         hp = _slice_centre(sp, hip_z - 0.12 * height, hip_z - 0.06 * height, kn, 0.12 * height) or kn

@@ -200,8 +200,11 @@ def generate_joint_corrective(mesh_obj, armature_obj, joint, side, context=None,
     moved = 0
     offsets = []
     gid = {g.index: g.name for g in mesh_obj.vertex_groups}
+    # Keep full correction through the centre of the joint and taper the
+    # offset across the outer band, where the limb is less compressed.
+    core = 0.25 * radius
     for i, v in enumerate(mesh_obj.data.vertices):
-        f = band_falloff((posed[i] - joint_pos).length, radius)
+        f = band_falloff(max(0.0, (posed[i] - joint_pos).length - core), radius - core)
         if f <= 0.0:
             continue
         # distance to the vertex's OWN bone (the one of the pair it follows

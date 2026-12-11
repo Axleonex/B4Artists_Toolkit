@@ -70,6 +70,21 @@ assert median_err < _TOLERANCE, ("detection median error too high",
                                  median_err, errors)
 assert max(errors) < _TOLERANCE * 2, ("a marker is way off", errors)
 
+# Thin, detached forearm sections can leave wrist rings readable while
+# collapsing the two proximal joints. Keep the downward arm slope on recovery.
+detached_arms = [p for p in pts if abs(p[0]) < 0.19]
+for side in (-1.0, 1.0):
+    for x in (0.20, 0.27, 0.36, 0.43, 0.58, 0.63, 0.69, 0.74):
+        for dy, dz in ((-0.012, 0.0), (0.012, 0.0), (0.0, 0.012), (0.0, -0.012)):
+            detached_arms.append((side * x, dy, 1.45 - 0.45 * x + dz))
+a_pose = g.body_marker_proposals(g.guess_landmarks(detached_arms))
+for side, sign in (("LEFT", 1.0), ("RIGHT", -1.0)):
+    shoulder, elbow, wrist = (a_pose[f"{marker}_{side}"]["pos"]
+                              for marker in ("SHOULDER", "ELBOW", "WRIST"))
+    assert (elbow[0] - shoulder[0]) * sign > 0.08, (shoulder, elbow, wrist)
+    assert (wrist[0] - elbow[0]) * sign > 0.08, (shoulder, elbow, wrist)
+    assert shoulder[2] > elbow[2] > wrist[2], (shoulder, elbow, wrist)
+
 # Robustness: detached clutter should be filtered before landmarks are guessed.
 clutter = list(pts)
 for _ in range(90):

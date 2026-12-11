@@ -1807,7 +1807,7 @@ def _body_part(name):
 
 # joints a garment island may bend across: inside a limb, and neck-to-head.
 # At a limb root (shoulder, hip) clothing stays with the torso, as artists
-# weight it. Neck-to-chest is left out on purpose: long hair runs head -> neck
+# weight it. Generic neck-to-chest adjacency is excluded: long hair runs head -> neck
 # -> chest, and bending it there dragged it onto the chest (measured on a real
 # avatar with detected markers: 89.0% -> 87.3% agreement with it, 91.9% without).
 _BENDABLE_JOINTS = {
@@ -1842,6 +1842,16 @@ def _joint_span(mesh_obj, armature_obj, vertex_indices, share=0.95, cover=0.80):
     total = len(vertex_indices)
     if len(counts) < 2 or max(counts.values()) >= share * total:
         return None
+
+    # A torso-led garment can extend over the neck joint. Keep that
+    # transition only when the neck has substantial coverage and the head
+    # has little, so long hair keeps its usual rigid attachment.
+    torso_count = counts.get(("torso", ""), 0)
+    neck_count = counts.get(("neck", ""), 0)
+    if (torso_count == max(counts.values()) and neck_count >= 0.10 * total
+            and torso_count + neck_count >= 0.60 * total
+            and counts.get(("head", ""), 0) < 0.05 * total):
+        return tuple(b.name for b in bones if b.use_deform and _bone_kind(b.name) in {"torso", "neck"})
 
     def deform_parent(bone):
         p = bone.parent
