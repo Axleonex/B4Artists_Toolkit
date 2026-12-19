@@ -34,9 +34,9 @@ Three independent add-ons for [Bforartists](https://www.bforartists.de/). You ca
 
 ### BoneCraft
 
-**Rig Builder** with a posed mannequin and its skeleton.
+**Rig Builder** with a rigged mannequin in mid-stride.
 
-![Rig Builder’s Auto-Rig Wizard, Quick Rig and Mannequin tools beside the highlighted bones of a mannequin with one arm raised](docs/screenshots/bonecraft-rig-builder.png)
+![Rig Builder’s Auto-Rig Wizard, Quick Rig and Mannequin tools beside a running mannequin with its skeleton highlighted](docs/screenshots/bonecraft-rig-builder.png)
 
 **BoneCraft** on the left and **CATS** on the right, with **Fix Model** open.
 
