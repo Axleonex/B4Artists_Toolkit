@@ -29,7 +29,8 @@ def _load_lang(lang_code: str) -> dict:
         return {}
     try:
         mod = importlib.import_module(f".{lang_code}", package=__name__)
-        return getattr(mod, "STRINGS", {})
+        from .rig_prep import strings
+        return {**strings(lang_code), **getattr(mod, "STRINGS", {})}
     except Exception:
         return {}
 

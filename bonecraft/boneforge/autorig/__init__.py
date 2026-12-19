@@ -74,6 +74,7 @@ _SUBMODULE_NAMES = (
     "face_gen",
     "merge",
     "retarget",
+    "rig_prep",
     "quick_human",
     "rig_assets",        # BoneCraft Rigs asset library + shelf
     "mannequin",
