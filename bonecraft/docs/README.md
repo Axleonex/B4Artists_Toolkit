@@ -1,12 +1,10 @@
 # BoneCraft documentation
 
-**Current release: BoneCraft 9.2.17.**
-[Download the installable ZIP](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.2.17/BoneCraft-BFA-9.2.17.zip) ?
-[Release notes](../../docs/bonecraft/releases/9.2.17/RELEASE-NOTES.md) ?
-[Export naming guide](export-bone-naming.md).
-The release adds Unity/Unreal naming choices and fixes export from Pose/Edit
-Mode. Existing manual review dates and screenshot capture labels below are
-historical; the linked export guide supplies the 9.2.17 instructions.
+**Current release is BoneCraft 9.4.0.**
+
+[Install ZIP](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.0/BoneCraft-BFA-9.4.0.zip) | [Release notes](../../docs/bonecraft/releases/9.4.0/RELEASE-NOTES.md) | [Rig preparation guide](rig-preparation.md) | [Export naming guide](export-bone-naming.md)
+
+Open **BoneCraft > Setup Rigging > Retarget > Rig Preparation** for bone mapping, rest-pose preview and deform copies. Manual review dates and screenshot labels below record the versions used for those materials.
 
 
 ## Manual

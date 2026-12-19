@@ -1,0 +1,10 @@
+{
+  "version": "9.4.0",
+  "artifact": "BoneCraft-BFA-9.4.0.zip",
+  "sha256": "ce5c46462651ee23fdbcbeb0203290a77bf16a746cf42512203fda71d5af640c",
+  "bytes": 1279255,
+  "source_commit": "0b6d835ab7da08ae152fd97f8471e5e84f8feb9f",
+  "source_bytes_match": true,
+  "members": 242,
+  "verified_host": "Bforartists 5.2.0 / Blender 5.3.0 Alpha"
+}
