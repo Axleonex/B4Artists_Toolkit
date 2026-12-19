@@ -40,7 +40,7 @@ Three independent add-ons for [Bforartists](https://www.bforartists.de/). You ca
 
 **BoneCraft** on the left and **CATS** on the right, with **Fix Model** open.
 
-![BoneCraft rigging and review tools alongside the full CATS sidebar, from the armature picker to Import / Export](docs/screenshots/bonecraft-cats.png)
+![A front-facing mannequin with one arm raised between the BoneCraft tools and the full CATS sidebar](docs/screenshots/bonecraft-cats.png)
 
 [Check rig compatibility](bonecraft/README.md) · [Watch the posing walkthrough](bonecraft/docs/tutorials/ikfk-beginner.md#watch-and-practice)
 
