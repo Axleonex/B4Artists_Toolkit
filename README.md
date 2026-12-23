@@ -8,7 +8,7 @@ Three independent add-ons for [Bforartists](https://www.bforartists.de/). You ca
 
 | Add-on | What you can do | Download ZIP |
 | --- | --- | --- |
-| [**Anim Assist**](#anim-assist) | Retime keyframes, create in-between poses, mirror animation and sync lip movements to audio. | [Anim Assist 12.11.2](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/anim-assist-v12.11.2/b4_anim_assist_v12.11.2.zip) |
+| [**Anim Assist**](#anim-assist) | Retime keyframes, create in-between poses, mirror animation and sync lip movements to audio. | [Anim Assist 12.11.3](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/anim-assist-v12.11.3/b4_anim_assist_v12.11.3.zip) |
 | [**Ghost Tool**](#ghost-tool) | See earlier and later poses together, trace motion paths and drag markers to reshape a motion arc. | [Ghost Tool 4.3.3](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/ghost-v4.3.3/b4_ghost_tool_v4.3.3.zip) |
 | [**BoneCraft**](#bonecraft) | Rig a humanoid mesh, transfer animation between characters and prepare a skeleton for export. | [BoneCraft 9.4.0](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.0/BoneCraft-BFA-9.4.0.zip) |
 
