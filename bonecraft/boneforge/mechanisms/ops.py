@@ -1,9 +1,11 @@
 # bonecraft/boneforge/mechanisms/ops.py
 """Mechanisms operators. Each is one undo step; build and plan errors are reported, not raised."""
+from collections import defaultdict
+
 import bmesh
 import bpy
-from bpy.props import BoolProperty, EnumProperty, IntProperty, StringProperty
-from mathutils import Vector
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
+from mathutils import Matrix, Vector, geometry
 
 from boneforge.mechanisms import build, model, parts, planner, records
 from boneforge.mechanisms.recipes import sequence as seq_recipe
@@ -154,6 +156,151 @@ class BC_OT_mech_add_joint(_MechOp, bpy.types.Operator):
         _new_record(arm, m, undo)
         _show_section(context, "bonecraft_mech_show_links")
         return f"Added {m.name}."
+
+
+def selected_rim(context):
+    """Fit a circle to one selected closed edge loop in world space."""
+    ob = context.edit_object
+    if ob is None:
+        raise build.BuildError("Select one circular edge loop in Mesh Edit Mode.")
+    neighbors = defaultdict(list)
+    for edge in bmesh.from_edit_mesh(ob.data).edges:
+        if edge.select and not edge.hide:
+            a, b = edge.verts
+            neighbors[a].append(b)
+            neighbors[b].append(a)
+    if len(neighbors) < 3 or any(len(adjacent) != 2 for adjacent in neighbors.values()):
+        raise build.BuildError("Select one circular edge loop with no branches.")
+    first = next(iter(neighbors))
+    loop = [first]
+    prev, current = first, neighbors[first][0]
+    while current != first:
+        loop.append(current)
+        a, b = neighbors[current]
+        prev, current = current, b if a == prev else a
+    if len(loop) != len(neighbors):
+        raise build.BuildError("Select just one circular edge loop.")
+
+    world = parts.rest_world(ob)
+    points = [world @ v.co for v in loop]
+    mean = sum(points, Vector()) / len(points)
+    normal = geometry.normal([p - mean for p in points])
+    if normal.length_squared < 1e-10:
+        raise build.BuildError("The selected rim has no plane.")
+    x_axis = (max(points, key=lambda p: (p - mean).length_squared) - mean).normalized()
+    y_axis = normal.cross(x_axis).normalized()
+    x_axis = y_axis.cross(normal)
+    coords = [((p - mean).dot(x_axis), (p - mean).dot(y_axis)) for p in points]
+    # Fit x² + y² = ax + by + c; the center is (a/2, b/2).
+    rows = [(x, y, 1.0) for x, y in coords]
+    gram = Matrix([[sum(row[i] * row[j] for row in rows) for j in range(3)] for i in range(3)])
+    rhs = Vector(tuple(sum(row[i] * (x*x + y*y) for row, (x, y) in zip(rows, coords))
+                       for i in range(3)))
+    try:
+        a, b, _ = gram.inverted() @ rhs
+    except ValueError as exc:
+        raise build.BuildError("The selected rim is too flat or too small to fit.") from exc
+    center = mean + x_axis * (a / 2) + y_axis * (b / 2)
+    radii = [(p - center).length for p in points]
+    radius = sum(radii) / len(radii)
+    if (radius < 1e-6 or max(radii) - min(radii) > radius * 0.05
+            or max(abs((p - center).dot(normal)) for p in points) > radius * 0.02):
+        raise build.BuildError("The selected loop is not approximately circular and flat.")
+    return center, normal
+
+
+class BC_OT_mech_quick_hinge(_MechOp, bpy.types.Operator):
+    bl_idname = "boneforge.mech_quick_hinge"
+    bl_label = "Set Up Hinge"
+    bl_description = "Set the moving part, parent, pivot, axis and travel in one operation"
+
+    moving: StringProperty(name="Moving Part")
+    parent: StringProperty(name="Rides On", description="Leave empty for a joint mounted on the rig root")
+    placement: EnumProperty(name="Pivot and Axis", items=(
+        ('PART', "Part Pivot", "Use the part's existing pivot and the chosen axis"),
+        ('CURSOR', "3D Cursor", "Use the 3D cursor and the chosen axis"),
+        ('RIM', "Selected Circular Rim", "Fit the center and axis to the selected mesh edge loop"),
+    ))
+    axis: EnumProperty(name="Axis", items=_AXIS_ITEMS, default='X')
+    minimum: FloatProperty(name="Minimum (°)", default=0.0)
+    maximum: FloatProperty(name="Maximum (°)", default=90.0)
+    reverse: BoolProperty(name="Reverse Axis", default=False)
+    preview: BoolProperty(name="Sweep After Creating", default=True, options={'SKIP_SAVE'})
+
+    def invoke(self, context, _event):
+        arm = records.active_rig(context)
+        rec = arm.data.bonecraft_mech
+        if not self.moving and 0 <= rec.active_part < len(rec.parts):
+            active = rec.parts[rec.active_part]
+            self.moving = active.name
+            parent = records.find(arm.data, active.parent)
+            self.parent = parent.name if parent is not None else ""
+        return context.window_manager.invoke_props_dialog(self, width=380)
+
+    def draw(self, context):
+        rec = records.active_rig(context).data.bonecraft_mech
+        layout = self.layout
+        layout.prop_search(self, "moving", rec, "parts")
+        layout.prop_search(self, "parent", rec, "parts")
+        layout.prop(self, "placement")
+        if self.placement == 'RIM':
+            layout.label(text="Select one circular edge loop before opening this tool.", icon='INFO')
+        else:
+            layout.prop(self, "axis")
+        layout.prop(self, "reverse")
+        row = layout.row(align=True)
+        row.prop(self, "minimum")
+        row.prop(self, "maximum")
+        layout.prop(self, "preview")
+
+    def run(self, context, arm):
+        rec = arm.data.bonecraft_mech
+        part = rec.parts.get(self.moving)
+        parent = rec.parts.get(self.parent) if self.parent else None
+        if part is None or (self.parent and parent is None):
+            raise build.BuildError("Choose an existing moving part and parent.")
+        if planner.joint_for_part(records.to_model(arm), part.id) is not None:
+            raise build.BuildError("This part already has a joint. Use Joints & Links to edit it.")
+        if records.part_object(part) is None or (parent is not None and records.part_object(parent) is None):
+            raise build.BuildError("Reassign the missing part mesh before adding a hinge.")
+
+        inverse = arm.matrix_world.inverted()
+        pivot = part.pivot.copy()
+        if self.placement == 'RIM':
+            point, axis_world = selected_rim(context)
+            pivot = inverse @ point
+            axis = (inverse.to_3x3() @ axis_world).normalized()
+        else:
+            axis = part_axis(arm, part, self.axis)
+            if self.placement == 'CURSOR':
+                pivot = inverse @ context.scene.cursor.location
+
+        mechanism = model.Mechanism(
+            model.new_id(records.taken_ids(arm.data)), "HINGE",
+            model.unique_name(model.default_name(part.name, "HINGE"), {m.name for m in rec.mechanisms}),
+            parts=[part.id], axis=tuple(-v if self.reverse else v for v in axis),
+            min=self.minimum, max=self.maximum)
+        old_parent, old_pivot = part.parent, part.pivot.copy()
+        with records.quiet():
+            part.parent = parent.id if parent is not None else ""
+            part.pivot = pivot
+        try:
+            records.add(arm.data, mechanism)
+            _plan, held = build.rebuild(arm, {part.id, mechanism.id})
+            if mechanism.id in held or part.id in held:
+                raise build.BuildError("Resolve existing hand edits on this joint's parts first.")
+        except (build.BuildError, planner.PlanError):
+            records.remove(arm.data, mechanism.id)
+            with records.quiet():
+                part.parent, part.pivot = old_parent, old_pivot
+            build.rebuild(arm, {part.id})
+            raise
+        with records.quiet():
+            rec.active_mech = next(i for i, m in enumerate(rec.mechanisms) if m.id == mechanism.id)
+        _show_section(context, "bonecraft_mech_show_links")
+        if self.preview and context.area is not None:
+            bpy.ops.boneforge.mech_test('INVOKE_DEFAULT', target=mechanism.id)
+        return f"Added {mechanism.name}."
 
 
 class BC_OT_mech_add_link(_MechOp, bpy.types.Operator):
@@ -581,7 +728,7 @@ class BC_OT_mech_select_bone(_MechOp, bpy.types.Operator):
         arm.data.bones.active = pb.bone
 
 
-classes = (BC_OT_mech_add_parts, BC_OT_mech_add_joint, BC_OT_mech_add_link, BC_OT_mech_set_limit,
+classes = (BC_OT_mech_add_parts, BC_OT_mech_add_joint, BC_OT_mech_quick_hinge, BC_OT_mech_add_link, BC_OT_mech_set_limit,
            BC_OT_mech_rebuild, BC_OT_mech_restore, BC_OT_mech_keep_mine, BC_OT_mech_detach, BC_OT_mech_delete,
            BC_OT_mech_cancel_pivot, BC_OT_mech_cancel_capture,
            BC_OT_mech_apply_transforms, BC_OT_mech_edit_pivot, BC_OT_mech_apply_pivot, BC_OT_mech_merge_vrchat,

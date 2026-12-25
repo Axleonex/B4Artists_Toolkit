@@ -396,6 +396,9 @@ class BF_PT_sb_overview(Panel):
     def draw(self, context):
         if not (_avatar_armature(context) is not None):
             from boneforge.core import needs
+            from boneforge.mechanisms import part_prep
+            if part_prep.can_draw(context) and part_prep.draw_entry(self.layout, context):
+                return
             needs.draw(self.layout, context, 'Overview needs an avatar: select its armature or one of its meshes.', ('ARMATURE',))
             return
         from boneforge.core import find_avatar_armature
@@ -456,6 +459,9 @@ class BF_PT_rb_setup(Panel):
 
     def draw(self, context):
         layout = rb_draw_target(self, context).layout
+        from boneforge.mechanisms import part_prep
+        if part_prep.can_draw(context):
+            part_prep.draw_entry(layout, context)
         if context.active_object is None or context.active_object.type not in {'ARMATURE', 'MESH'}:
             layout.label(
                 text=T("Pick a rig source below to start."),
@@ -1206,6 +1212,10 @@ class BF_PT_sb_animate(Panel):
             text=context.active_object.name,
             icon='ACTION',
         )
+        from boneforge.mechanisms import records, validate
+        arm = records.active_rig(context)
+        if arm is not None and validate.BC_OT_mech_review.is_registered:
+            validate.draw_review(self.layout, context, arm)
 
 
 class BF_PT_sb_collections(Panel):

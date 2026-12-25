@@ -6,6 +6,7 @@ from mathutils import Matrix, Vector
 from boneforge.mechanisms import build, model, records
 
 PIVOT_PROP = "bc_pivot_for"
+PREPARED_SOURCE = "bc_mech_prepared_source"
 
 
 def pivot_markers(arm):
@@ -117,9 +118,12 @@ def add_parts_from_selection(context):
         names.add(name)
         return model.Part(pid, name, **kw), name
 
-    if len(meshes) == 1 and meshes[0].name not in used and len(islands(meshes[0].data)) > 1:
+    loose = []
+    if len(meshes) == 1 and meshes[0].name not in used and PREPARED_SOURCE not in meshes[0]:
+        loose = islands(meshes[0].data)
+    if len(loose) > 1:
         ob = meshes[0]
-        for i, verts in enumerate(islands(ob.data), 1):
+        for i, verts in enumerate(loose, 1):
             pts = [ob.matrix_world @ ob.data.vertices[v].co for v in verts]
             p, name = part(label=f"{ob.name} {i}", kind="LOOSE", object_name=ob.name,
                            pivot=tuple(inv @ (sum(pts, Vector()) / len(pts))), size=_size(pts))

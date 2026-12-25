@@ -11,7 +11,7 @@ from bpy.types import Menu, Operator, Panel, UIList
 
 from boneforge.core.helpers import draw_helper, helpers_on
 from boneforge.i18n import T
-from boneforge.mechanisms import build, model, parts, records, wing_contact
+from boneforge.mechanisms import build, model, part_prep, parts, records, wing_contact
 
 _SPACE, _REGION, _CAT = 'VIEW_3D', 'UI', 'BoneCraft'
 ICONS = {"HINGE": 'CON_ROTLIKE', "SLIDE": 'CON_LOCLIKE', "TELESCOPE": 'CON_SIZELIKE',
@@ -125,6 +125,9 @@ def draw_root(layout, context):
         if ob is not None and ob.type == 'MESH':
             draw_helper(layout, context, T("Turn hard-surface parts into a moving rig."),
                         T("Select the parts, then add them."))
+            part_prep.draw(layout.box(), context)
+            if context.mode != 'OBJECT':
+                layout.label(text=T("Switch to Object Mode to add parts to the rig."), icon='INFO')
             layout.operator("boneforge.mech_add_parts", icon='ADD')
         else:
             from boneforge.core.helpers import draw_wrapped
@@ -221,6 +224,7 @@ def draw_links(layout, context):
     row = layout.row(align=True)
     row.menu("BC_MT_mech_add_joint", text=T("Add Joint"), icon='ADD')
     row.menu("BC_MT_mech_add_link", text=T("Add Link"), icon='ADD')
+    layout.operator("boneforge.mech_quick_hinge", icon='CON_ROTLIKE')
     layout.template_list("BC_UL_mechs", "", rec, "mechanisms", rec, "active_mech", rows=4)
     if 0 <= rec.active_mech < len(rec.mechanisms):
         draw_settings(layout, context, arm, rec.mechanisms[rec.active_mech])

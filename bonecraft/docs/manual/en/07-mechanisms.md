@@ -56,6 +56,34 @@ back and the panel shows the reason.
 
 ## Parts
 
+### Prepare an imported mesh
+
+Open **BoneCraft → Mechanisms** with an unrigged mesh selected and click **Scan Loose Parts**.
+The preview counts connected pieces and the resulting objects. It works in Object Mode and
+single-object Mesh Edit Mode. The mesh must have no modifiers, shape keys, constraints or animation.
+
+- **Select Part Geometry** highlights a row's geometry in Edit Mode. Select geometry from several
+  islands and click **Group Selected Islands** to make one part with one origin.
+  **Ungroup Part** returns those islands to individual rows.
+- **Default Origin** uses each output's **Bounds Center** or the shared **3D Cursor**.
+  **Part Origin** overrides that default for the selected row. Position the cursor to an exact point
+  and click **Capture Cursor for Part**, or select geometry and use **Capture Selection Center**.
+  You can edit the captured world position in the preview.
+- **Separate Loose Parts** creates and selects the output objects in place and hides the original
+  mesh from the active view layer and renders. One undo removes the new objects and restores the
+  source. Switch to Object Mode for **Add Parts from Selection**. A grouped object is still one part
+  when it is the only object added.
+
+**Set Up Hinge** in **Joints & Links** lets you set the moving part, **Rides On**, pivot, axis
+and travel together. Use the existing part pivot, the 3D cursor, or fit the center and axis to
+a single circular mesh edge loop selected in Edit Mode. Reverse the axis if needed. The optional
+sweep starts after creation, returns to the starting value and inserts no keys.
+
+With the mechanism armature selected, **BoneCraft → Review → Check Mechanical Rig** lists
+unassigned prepared objects, missing parent references, and unweighted loose vertices.
+Select a flagged item to locate it in the viewport. Choose a joint to sweep or recall a saved form
+from the same panel.
+
 1. Select the part objects (or one mesh made of loose pieces) in Object Mode.
 2. Click **Add Parts from Selection**.
    - Several objects: one part per object. Each object is parented to its part's
