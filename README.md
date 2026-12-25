@@ -24,7 +24,7 @@ Install add-on ZIPs directly in your existing Bforartists installation.
 | Ghost Tool 4.3.3 | [b4_ghost_tool_v4.3.3.zip](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/ghost-v4.3.3/b4_ghost_tool_v4.3.3.zip) |
 | BoneCraft 9.4.0 | [BoneCraft-BFA-9.4.0.zip](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.0/BoneCraft-BFA-9.4.0.zip) |
 
-See the release notes and install archive. [BoneCraft 9.4.0](https://github.com/Axleonex/B4Artists_Toolkit/releases/tag/bonecraft-v9.4.0)
+[Release notes and previous versions](https://github.com/Axleonex/B4Artists_Toolkit/releases)
 
 ## Browse the source
 
@@ -34,35 +34,11 @@ The unpacked, readable source for each tool is in this repository so you can rea
 - [`ghost_tool/`](ghost_tool/) — Ghost Tool source
 - [`bonecraft/boneforge/`](bonecraft/boneforge/) — BoneCraft 9.4.0 source
 
-BoneCraft 9.4.0 adds reviewed bone mapping, rest-pose previews, and deform-only copies for rigs including Rigify and Auto-Rig Pro. [Rig preparation guide](bonecraft/docs/rig-preparation.md) | [Release notes](docs/bonecraft/releases/9.4.0/RELEASE-NOTES.md).
-
-BoneCraft 9.2.19 fixes the Auto-Rig wizard's placement axis locks — finger markers and unplaced midline markers now honour them and locked axes hold through the surface snap — and sharpens marker auto-detection with arm-trace collapse recovery and a ground-plane clamp for toe/heel, cutting median marker error from 8.4% to 4.4% of body height. [Release notes](docs/bonecraft/releases/9.2.19/RELEASE-NOTES.md).
-
-BoneCraft 9.2.18 removes a reserved-property startup diagnostic in mechanism forms while keeping older saved forms readable. [Release notes](docs/bonecraft/releases/9.2.18/RELEASE-NOTES.md).
-
-BoneCraft 9.2.17 adds Unity/Unreal export naming presets and repairs
-export/cleanup from Pose and Edit Mode. [Release notes](docs/bonecraft/releases/9.2.17/RELEASE-NOTES.md) and
-[export naming guide](bonecraft/docs/export-bone-naming.md).
-
 ## Documentation
 
-Human-readable manuals are in [`docs/`](docs/):
-
-- [Anim Assist 12.11.2 translated manuals](https://github.com/Axleonex/B4Artists_Toolkit/blob/anim-assist-v12.11.2/docs/anim_assist/translations/README.md) cover all six interface languages.
-
-- [Anim Assist 12.11.1](anim_assist/CHANGELOG.md#12111-timeline-undo-history) removes duplicate Undo entries from Find and native menu actions while preserving direct toolbar and slider history.
-- [Anim Assist 12.11.0](anim_assist/CHANGELOG.md#12110-adaptive-drivers-editor) adapts the sidebar and header menu to Drivers mode, adds driver response editing and selected-driver diagnostics, and opens native driver settings. Existing animation-editor layouts remain available in their own modes.
-- [Anim Assist 12.10.3](anim_assist/CHANGELOG.md#12103-timeline-hover-help-and-performance) keeps hover help clear of the toolbar, prevents duplicate tooltips, and reduces repeated work during redraws and slider previews.
-- [Anim Assist 12.10.2](anim_assist/CHANGELOG.md#12102-fixed-timeline-toolbar-height-and-clicks) keeps Timeline toolbar buttons at full height, prevents clicks from reaching the Timeline underneath, and closes Settings on outside clicks.
-- [Anim Assist 12.10.1](anim_assist/CHANGELOG.md#12101--timeline-toolbar-click-targets) ? scrollbar clearance and taller Timeline toolbar buttons and click areas.
-- [Anim Assist 12.10.0](docs/anim_assist/releases/12.10.0/RELEASE-NOTES.md) — stage toolsets: each stage has its own customisable tools, saved with named layouts. [Qualification](docs/anim_assist/releases/12.10.0/qualification.md).
-- [Anim Assist 12.9.1](docs/anim_assist/releases/12.9.1/RELEASE-NOTES.md) — stage tab fixes: the All tab, stable tabs while switching stage, per-workspace stage. [Qualification](docs/anim_assist/releases/12.9.1/qualification.md).
-- [Anim Assist 12.9.0](docs/anim_assist/releases/12.9.0/RELEASE-NOTES.md) — Timeline stage tabs filter the bottom row by animation stage without changing saved layouts. [Qualification](docs/anim_assist/releases/12.9.0/qualification.md).
-- [Anim Assist 12.8.0](docs/anim_assist/releases/12.8.0/RELEASE-NOTES.md) — NLA clip arrangement and corrections, Graph/Dope Sheet refinements, preserved baking and selected-key scope fixes. [Qualification and screenshots](docs/anim_assist/releases/12.8.0/qualification.md) records the checks and limits. [Suite manuals](docs/anim_assist/) cover the other animation tools.
-- [Ghost Tool 4.3.3](docs/ghost_tool/releases/4.3.3/RELEASE-NOTES.md) lets markers and onion-skin previews work alongside Anim Assist's idle Timeline toolbar while preserving protection during active editing gestures.
-- [`docs/ghost_tool/`](docs/ghost_tool/) — Ghost Tool 4.3.1 guide, PDF, toolbar reference and installation archive
-- [Ghost Tool manual translations](docs/ghost_tool/translations/README.md) — Chinese, French, Japanese, Korean, Portuguese and Spanish editions for 4.3.1, with PDFs.
-- [`bonecraft/docs/`](bonecraft/docs/) — BoneCraft documentation and manual translation status
+- [Anim Assist manuals](docs/anim_assist/) · [Six translated manuals (12.11.2)](https://github.com/Axleonex/B4Artists_Toolkit/blob/anim-assist-v12.11.2/docs/anim_assist/translations/README.md)
+- [Ghost Tool manuals](docs/ghost_tool/) · [Translated manuals (4.3.1)](docs/ghost_tool/translations/README.md)
+- [BoneCraft manuals](bonecraft/docs/) · [Rig preparation](bonecraft/docs/rig-preparation.md) · [Export naming guide](bonecraft/docs/export-bone-naming.md)
 
 ## Requirements
 
@@ -71,8 +47,3 @@ Human-readable manuals are in [`docs/`](docs/):
 ## License
 
 Released under the **GNU General Public License v2.0 or later** — see [`LICENSE`](LICENSE).
-
-BoneCraft 9.2.17 repairs MMD/PMX installation and the material atlas combiner.
-Both source lists include Select All / Deselect All. Details fold away from the
-Analyze, choose sources, Bake Checked Sources workflow.
-[Fixes and verification](bonecraft/docs/material-combiner-fixes-2026-10-23.md).
