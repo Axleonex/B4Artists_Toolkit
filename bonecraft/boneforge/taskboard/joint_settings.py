@@ -218,7 +218,7 @@ def lock_state(bones, channel, index):
 class BF_OT_joint_lock(joint._Selected, Operator):
     bl_idname = "boneforge.joint_lock"
     bl_label = "Edit Transform Locks"
-    bl_description = "Stage locks for the selection. Click Apply Locks to change the bones"
+    bl_description = "Change native locks only. With Live Locks off, use Apply Locks to commit edits"
     bl_options = {'UNDO'}
 
     action: EnumProperty(items=[(k, label, label) for k, label in QUICK.items()] +
@@ -228,6 +228,8 @@ class BF_OT_joint_lock(joint._Selected, Operator):
 
     def execute(self, context):
         bones = joint._selection(context)
+        # A transferred preset or staged edits must be resolved explicitly.
+        live = context.window_manager.bc_live_locks and not pending(bones)
         target = not lock_state(bones, self.channel, self.index)
         for pb in bones:
             s = pb.bc_joint
@@ -248,6 +250,8 @@ class BF_OT_joint_lock(joint._Selected, Operator):
                              lock_location=[self.action not in {'LOC', 'UNLOCK'}] * 3,
                              lock_rotation=rot, lock_rotations_4d=False, lock_rotation_w=all(rot))
             s.lock_draft = json.dumps(draft) if draft else ""
+        if live:
+            commit_locks(bones)
         return {'FINISHED'}
 
 
@@ -270,6 +274,14 @@ def finish_edits(s, before, after):
     s.lock_draft = ""
 
 
+def commit_locks(bones):
+    changes = [(pb, joint._locks(pb), _effective(pb)) for pb in bones if pb.bc_joint.lock_draft]
+    for pb, before, after in changes:
+        joint._restore(pb, after)
+        finish_edits(pb.bc_joint, before, after)
+    return len(changes)
+
+
 class BF_OT_joint_apply_locks(_Pending, Operator):
     bl_idname = "boneforge.joint_apply_locks"
     bl_label = "Apply Locks"
@@ -277,13 +289,8 @@ class BF_OT_joint_apply_locks(_Pending, Operator):
     bl_options = {'UNDO'}
 
     def execute(self, context):
-        changes = [(pb, joint._locks(pb), _effective(pb))
-                   for pb in joint._selection(context) if pb.bc_joint.lock_draft]
-        for pb, before, after in changes:
-            s = pb.bc_joint
-            joint._restore(pb, after)
-            finish_edits(s, before, after)
-        self.report({'INFO'}, T("Locks applied") + " · " + str(len(changes)))
+        count = commit_locks(joint._selection(context))
+        self.report({'INFO'}, T("Locks applied") + " · " + str(count))
         return {'FINISHED'}
 
 
@@ -317,12 +324,18 @@ class BF_MT_joint_locks(Menu):
             row.operator(BF_OT_joint_lock.bl_idname, text=T(label)).action = k
 
 
-def draw_locks(layout, bones):
-    header, body = layout.panel("bc_transform_locks", default_closed=False)
+def draw_locks(layout, context, bones):
+    header, body = layout.panel("bc_shared_transform_locks", default_closed=True)
     dirty = pending(bones)
-    header.label(text=T("Transform Locks"), icon='TIME' if dirty else 'NONE')
+    header.label(text=T("Pending Locks") if dirty else T("Transform Locks"),
+                 icon='TIME' if dirty else 'NONE')
     if body is None:
         return
+    wm = context.window_manager
+    if not dirty:
+        body.prop(wm, "bc_live_locks", text=T("Live Locks"))
+    else:
+        body.label(text=T("Pending changes"), icon='TIME')
     body.menu("BF_MT_joint_locks", text=T("Quick Locks"))
     rows = [_effective(pb) for pb in bones]
     col = body.column(align=True)
@@ -334,25 +347,25 @@ def draw_locks(layout, bones):
             icon = 'REMOVE' if state is None else 'LOCKED' if state else 'UNLOCKED'
             op = row.operator(BF_OT_joint_lock.bl_idname, text=a, icon=icon, depress=bool(state))
             op.action, op.channel, op.index = 'AXIS', channel, i
-    if dirty:
-        body.label(text=T("Pending changes"), icon='TIME')
-    draw_lock_actions(body, dirty)
+    if dirty or not wm.bc_live_locks:
+        draw_lock_actions(body, dirty)
     if len(bones) > 1:
         draw_wrapped(body, bpy.context, T("Dash means mixed locks."))
 
 
 def draw_ranges(layout, s):
-    axes = moving(read(s))
+    r = s.ranges
     for group, title in GROUPS.items():
-        header, body = layout.panel("bc_range_" + group, default_closed=True)
-        header.label(text=T(title))
+        header, body = layout.panel("bc_limits_" + group, default_closed=group != "rotation")
+        enabled = getattr(r, group + "_on")
+        axes = "".join(a for a, on in zip(joint.AXES, enabled) if on)
+        header.label(text=T(title) + (" · " + axes if axes else ""))
         if body is None:
             continue
         if group == "rotation":
             body.prop(s, "armature_axes", text=T("Armature axes"))
         else:
             body.label(text=T("Local"))
-        r = s.ranges
         row = body.row(align=True)
         row.label(text="")
         row.label(text=T("Min"))
@@ -360,19 +373,14 @@ def draw_ranges(layout, s):
         for i, axis in enumerate(joint.AXES):
             row = body.row(align=True)
             row.prop(r, group + "_on", index=i, text=axis)
+            inputs = row.row(align=True)
+            inputs.enabled = enabled[i]
             for suffix in ("_min", "_max"):
-                row.prop(r, group + suffix, index=i, text="")
+                inputs.prop(r, group + suffix, index=i, text="")
         if group == "rotation" and s.armature_axes:
             draw_wrapped(body, bpy.context, T("Limits affect the result only."))
         else:
             body.prop(r, group + "_affect", text=T("Affect Transform"))
-        row = body.row(align=True)
-        row.operator_context = 'INVOKE_DEFAULT'
-        for i, axis in enumerate(joint.AXES):
-            cell = row.row(align=True)
-            cell.enabled = (group, i) in axes
-            op = cell.operator("boneforge.joint_test", text=axis, icon='PLAY')
-            op.group, op.index = group, i
 
 
 CLASSES = (BF_PG_joint_ranges, BF_OT_joint_lock, BF_OT_joint_apply_locks,

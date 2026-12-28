@@ -2,6 +2,14 @@
 
 _LANGS = ("es", "pt", "fr", "ja", "ko", "zh")
 _TEXT = {
+    "Apply Constraints": ("Aplicar restricciones", "Aplicar restrições", "Appliquer les contraintes", "制約を適用", "제약 적용", "应用约束"),
+    "Remove Constraints": ("Quitar restricciones", "Remover restrições", "Retirer les contraintes", "制約を削除", "제약 제거", "移除约束"),
+    "Remove Preset": ("Quitar ajuste", "Remover padrão", "Retirer", "適用を解除", "프리셋 해제", "移除预设"),
+    "Live Locks": ("Bloqueo inmediato", "Travas imediatas", "Verrous immédiats", "即時ロック", "즉시 잠금", "即时锁定"),
+    "Pending Locks": ("Bloqueos pendientes", "Travas pendentes", "Verrous en attente", "未適用のロック", "보류 중인 잠금", "待应用的锁定"),
+    "Enable a limit axis first.": ("Activa un eje primero.", "Ative um eixo primeiro.", "Activez d’abord un axe.", "制限する軸を選択してください。", "먼저 제한 축을 선택하세요.", "先启用一个限制轴。"),
+    "Update BoneCraft constraints only. Keep native locks unchanged.": ("Actualiza solo las restricciones de BoneCraft. Conserva los bloqueos.", "Atualize apenas as restrições do BoneCraft. Mantenha as travas.", "Modifie uniquement les contraintes BoneCraft et conserve les verrous.", "BoneCraftの制約のみ更新し、ロックは維持します。", "BoneCraft 제약만 변경하고 잠금은 유지합니다.", "仅更新 BoneCraft 约束，保留原有锁定。"),
+    "Apply preset locks and constraints together.": ("Aplica los bloqueos y las restricciones del preajuste.", "Aplica as travas e restrições da predefinição.", "Applique les verrous et contraintes du préréglage.", "プリセットのロックと制約を適用します。", "프리셋 잠금과 제약을 함께 적용합니다.", "同时应用预设锁定和约束。"),
     "Preset Joints": ("Preajustes", "Predefinidas", "Préréglages", "関節プリセット", "관절 프리셋", "预设关节"),
     "Custom Joints": ("Personalizadas", "Personalizadas", "Sur mesure", "カスタム関節", "사용자 관절", "自定义关节"),
     "Customize Preset": ("Personalizar preajuste", "Personalizar predefinição", "Adapter le préréglage", "プリセットを編集", "프리셋 편집", "自定义预设"),

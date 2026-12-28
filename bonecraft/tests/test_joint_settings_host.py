@@ -51,6 +51,15 @@ def check(lib):
     other.lock_rotation[0] = True
     pair = [pb, other]
     before = [j._locks(p) for p in pair]
+    wm = ctx.window_manager
+    assert wm.bc_live_locks
+    op.joint_lock(action='AXIS', channel='rotation', index=0)
+    assert all(p.lock_rotation[0] and not p.bc_joint.lock_draft for p in pair)
+    op.joint_lock(action='Z')
+    assert all(tuple(p.lock_rotation) == (True, True, False) and not p.constraints for p in pair)
+    op.joint_lock(action='RESTORE')
+    assert [j._locks(p) for p in pair] == before
+    wm.bc_live_locks = False
     assert manual.lock_state(pair, 'rotation', 0) is None
     for state in (True, False):
         op.joint_lock(action='AXIS', channel='rotation', index=0)
@@ -227,6 +236,32 @@ def check(lib):
         assert j._locks(pb) == locks and not s.lock_draft
         op.joint_remove()
         assert not pb.constraints and j._locks(pb) == original
+    wm.bc_live_locks = True
+    s.section = 'Preset Joints'
+    s.category = 'Mechanical Parts'
+    s.mechanical = 'Hinge'
+    s.armature_axes = False
+    external = pb.constraints.new('LIMIT_SCALE')
+    external.mute = True
+    op.joint_customize()
+    draft = s.lock_draft
+    assert draft and j._locks(pb) == original
+    op.joint_apply()
+    assert len(pb.constraints) == 2 and s.lock_draft == draft and j._locks(pb) == original
+    op.joint_cancel_locks()
+    op.joint_lock(action='X')
+    live = j._locks(pb)
+    assert live != original and not s.lock_draft
+    r.rotation_max[1] = .37
+    op.joint_apply()
+    assert len(pb.constraints) == 2 and j._locks(pb) == live
+    op.joint_clear_constraints()
+    assert list(pb.constraints) == [external] and j._locks(pb) == live and not s.saved
+    assert not op.joint_apply.poll() and not op.joint_clear_constraints.poll()
+    op.joint_lock(action='RESTORE')
+    assert j._locks(pb) == original
+    pb.constraints.remove(external)
+    print('PASS immediate locks, separate draft, independent constraints and external ownership')
     print('PASS two sections, all eight draft conversions, wrist ranges, transactional apply and restore')
     print('PASS staged locks, cancel, conflicts, mixed locks, restore, XYZ stops, previews, batch safety, clipboard and JSON library')
 

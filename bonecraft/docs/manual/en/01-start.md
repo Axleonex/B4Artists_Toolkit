@@ -50,7 +50,8 @@ Tab names select a workspace group. Rigging, Skinning, Review, Avatar Tools and 
 | Mesh to Bone / Unlock Object Modes | BoneCraft → Rigging |
 | [Joint Settings](07-mechanisms.md#joint-settings) | BoneCraft → Rigging → Joint Settings |
 | [Preset Joints](07-mechanisms.md#preset-joints) | Joint Settings → Preset Joints → Apply Preset |
-| [Custom Joints](07-mechanisms.md#custom-joints) | Joint Settings → Custom Joints → Apply All Settings |
+| [Custom Joints](07-mechanisms.md#custom-joints) | Joint Settings → Custom Joints → Apply Constraints |
+| [Transform Locks](07-mechanisms.md#transform-locks) | Joint Settings → Transform Locks |
 | Roles, Bone List, Bone Inspector, Collections | BoneCraft → Rigging → Bone Management |
 | Space Switch, Spline IK, Ribbon, Chain Dynamics, Set Driven Key | BoneCraft → Rigging → Advanced Rigging |
 | Rig Readme | BoneCraft → Overview → Rig Notes |

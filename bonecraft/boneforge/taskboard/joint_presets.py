@@ -1,6 +1,6 @@
 """Single-bone setup tools for existing pose rigs, independent of Mechanisms.
 
-Lock edits have their own apply and cancel actions, separate from presets and limits.
+Custom constraints and native transform locks have independent controls.
 """
 import json
 import math
@@ -416,9 +416,10 @@ class BF_OT_joint_customize(_Ready, Operator):
 
 class BF_OT_joint_apply_all(_Selected, Operator):
     bl_idname = "boneforge.joint_apply_all"
+    # Legacy scripting entry point. The panel uses independent constraint and lock actions.
     bl_label = "Apply All Settings"
     bl_description = "Apply the active custom ranges and each selected bone's pending locks in one undo step"
-    bl_options = {'UNDO'}
+    bl_options = {'UNDO', 'INTERNAL'}
 
     @classmethod
     def poll(cls, context):
@@ -455,11 +456,32 @@ class BF_OT_joint_restore(_Selected, Operator):
         return {'FINISHED'}
 
 
-class BF_OT_joint_apply(_Ready, Operator):
+class BF_OT_joint_apply(_Selected, Operator):
     bl_idname = "boneforge.joint_apply"
     bl_label = "Apply Joint"
-    bl_description = "Built-in presets replace locks and limits. Custom limits keep the applied locks"
+    bl_description = "Apply the selected preset or custom constraints to selected bones"
     bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        if not super().poll(context):
+            return False
+        s = context.active_pose_bone.bc_joint
+        if _section(s):
+            if not any(any(getattr(s.ranges, g + "_on")) for g in manual.GROUPS):
+                cls.poll_message_set(T("Enable a limit axis first."))
+                return False
+        elif manual.pending(_selection(context)):
+            cls.poll_message_set(T("Apply or cancel lock edits first."))
+            return False
+        return True
+
+    @classmethod
+    def description(cls, context, properties):
+        pb = context.active_pose_bone
+        if pb and _section(pb.bc_joint):
+            return T("Update BoneCraft constraints only. Keep native locks unchanged.")
+        return T("Apply preset locks and constraints together.")
 
     def execute(self, context):
         bones = _selection(context)
@@ -492,6 +514,42 @@ class BF_OT_joint_remove(_Ready, Operator):
         for pb in _selection(context):
             if pb.bc_joint.saved:
                 _remove(pb)
+        return {'FINISHED'}
+
+
+class BF_OT_joint_clear_constraints(_Selected, Operator):
+    bl_idname = "boneforge.joint_clear_constraints"
+    bl_label = "Remove Constraints"
+    bl_description = "Remove only BoneCraft joint constraints. Keep native locks and other constraints"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        if not super().poll(context):
+            return False
+        return any(json.loads(pb.bc_joint.saved or "{}").get("owned")
+                   for pb in _selection(context))
+
+    def execute(self, context):
+        pending = []
+        for pb in _selection(context):
+            state = json.loads(pb.bc_joint.saved or "{}")
+            if not state.get("owned"):
+                continue
+            constraints = list(_owned(pb, state))
+            if len(constraints) != len(state["owned"]):
+                self.report({'ERROR'}, pb.name + " · " + T("Check renamed or missing constraints before updating."))
+                return {'CANCELLED'}
+            pending.append((pb, state, constraints))
+        for pb, state, constraints in pending:
+            s = pb.bc_joint
+            for c in constraints:
+                pb.constraints.remove(c)
+            if not s.lock_backup and state["locks"] != _locks(pb):
+                s.lock_backup = json.dumps(state["locks"])
+            s.saved = s.source = s.alternate = ""
+            if _section(s):
+                manual.load(s, manual.from_template())
         return {'FINISHED'}
 
 
@@ -543,6 +601,7 @@ class BF_OT_joint_paste(_Ready, Operator):
 class BF_OT_joint_test(_Ready, Operator):
     bl_idname = "boneforge.joint_test"
     bl_label = "Test Joint"
+    bl_options = {'INTERNAL'}
     bl_description = "Preview the active joint without keyframes. Esc restores the starting pose"
     group: EnumProperty(items=[('auto', "Auto", "First moving axis")] +
                         [(k, k, k) for k in manual.GROUPS], options=manual.HIDDEN)
@@ -653,7 +712,12 @@ ACTIONS = (
 
 
 def _apply_label(s):
-    return T("Apply Limits" if s and s.family == "Custom" else "Apply Preset")
+    return T("Apply Constraints" if s and s.family == "Custom" else "Apply Preset")
+
+
+def _has_presets(bones):
+    kinds = {json.loads(pb.bc_joint.saved)["kind"] for pb in bones if pb.bc_joint.saved}
+    return bool(kinds) and "Custom" not in kinds
 
 
 class BF_MT_joint_presets(Menu):
@@ -662,18 +726,22 @@ class BF_MT_joint_presets(Menu):
 
     def draw(self, context):
         bones = _selection(context)
-        for op, label in ACTIONS:
-            self.layout.operator_context = 'INVOKE_DEFAULT'
-            text = _apply_label(bones[0].bc_joint if bones else None) if op is BF_OT_joint_apply else T(label)
-            self.layout.operator(op.bl_idname, text=text)
-        if bones and _section(bones[0].bc_joint):
-            self.layout.operator("boneforge.joint_apply_all", text=T("Apply All Settings"))
-        elif bones:
+        s = bones[0].bc_joint if bones else None
+        self.layout.operator_context = 'INVOKE_DEFAULT'
+        self.layout.operator("boneforge.joint_apply", text=_apply_label(s))
+        if s and not _section(s):
             self.layout.operator("boneforge.joint_customize", text=T("Customize Preset"))
+            if _has_presets(bones):
+                self.layout.operator("boneforge.joint_remove", text=T("Remove Preset"))
+        else:
+            self.layout.operator("boneforge.joint_clear_constraints", text=T("Remove Constraints"))
+        self.layout.operator("boneforge.joint_copy", text=T("Copy"))
+        self.layout.operator("boneforge.joint_paste", text=T("Paste"))
         self.layout.operator("boneforge.joint_restore", text=T("Restore Draft"))
         self.layout.menu("BF_MT_joint_locks", text=T("Quick Locks"))
-        self.layout.operator("boneforge.joint_apply_locks", text=T("Apply Locks"))
-        self.layout.operator("boneforge.joint_cancel_locks", text=T("Cancel Lock Edits"))
+        if manual.pending(bones) or not context.window_manager.bc_live_locks:
+            self.layout.operator("boneforge.joint_apply_locks", text=T("Apply Locks"))
+            self.layout.operator("boneforge.joint_cancel_locks", text=T("Cancel Lock Edits"))
         self.layout.menu("BF_MT_joint_library", text=T("My Presets"))
 
 
@@ -709,35 +777,32 @@ class BF_PT_sb_joints(Panel):
         _draw_status(layout, context, pb, bones, state)
         layout.row(align=True).prop(s, "section", expand=True)
         if _section(s):
-            manual.draw_locks(layout, bones)
             manual.draw_ranges(layout, s)
-            layout.operator("boneforge.joint_apply_all", text=T("Apply All Settings"))
-            row = layout.row(align=True)
-            row.operator_context = 'INVOKE_DEFAULT'
-            row.operator("boneforge.joint_apply", text=T("Apply Limits"))
-            row.operator("boneforge.joint_test", text=T("Test"))
-            layout.operator_context = 'INVOKE_DEFAULT'
-            layout.operator("boneforge.joint_save", text=T("Save as Preset"), icon='ADD')
+            layout.operator("boneforge.joint_apply", text=T("Apply Constraints"))
+            if any(json.loads(b.bc_joint.saved or "{}").get("owned") for b in bones):
+                layout.operator("boneforge.joint_clear_constraints", text=T("Remove Constraints"))
         else:
             layout.prop(s, "category", text="")
             layout.prop(s, "mechanical" if s.family == "Mechanical Parts" else "human", text="")
             kind = _kind(s)
             if kind != "Fixed":
                 _draw_options(layout, s, kind)
-            row = layout.row(align=True)
-            row.operator_context = 'INVOKE_DEFAULT'
-            row.operator("boneforge.joint_apply", text=T("Apply Preset"))
-            if kind != "Fixed":
-                row.operator("boneforge.joint_test", text=T("Test"))
+            layout.operator("boneforge.joint_apply", text=T("Apply Preset"))
             layout.operator("boneforge.joint_customize", text=T("Customize Preset"))
         row = layout.row(align=True)
         row.operator("boneforge.joint_restore", text=T("Restore Draft"))
-        if any(b.bc_joint.saved for b in bones):
-            row.operator("boneforge.joint_remove", text=T("Remove"))
+        if _section(s):
+            save = row.row(align=True)
+            save.operator_context = 'INVOKE_DEFAULT'
+            save.operator("boneforge.joint_save", text=T("Save as Preset"))
+        elif _has_presets(bones):
+            row.operator("boneforge.joint_remove", text=T("Remove Preset"))
         row = layout.row(align=True)
         row.operator(BF_OT_joint_copy.bl_idname, text=T("Copy"))
         row.operator(BF_OT_joint_paste.bl_idname, text=T("Paste"))
         layout.menu("BF_MT_joint_library", text=T("My Presets"))
+        layout.separator()
+        manual.draw_locks(layout, context, bones)
 
 
 def _status(pb, bones, state):
@@ -760,10 +825,6 @@ def _status(pb, bones, state):
     else:
         editing = T(_kind(s))
         changed = draft != applied if applied else not _is_default(draft)
-    if manual.pending(bones):
-        changed = True
-        if not _section(s):
-            editing = T("Custom Joints")
     return live, editing if changed else ""
 
 
@@ -814,7 +875,7 @@ def _draw_options(layout, s, kind):
 
 
 CLASSES = (*manual.CLASSES, *library.CLASSES, BF_PG_joint, BF_OT_joint_customize,
-           BF_OT_joint_apply_all, BF_OT_joint_restore, *(op for op, _ in ACTIONS),
+           BF_OT_joint_apply_all, BF_OT_joint_clear_constraints, BF_OT_joint_restore, *(op for op, _ in ACTIONS),
            BF_MT_joint_presets, BF_PT_sb_joints)
 
 
@@ -822,12 +883,16 @@ def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.PoseBone.bc_joint = PointerProperty(type=BF_PG_joint)
+    bpy.types.WindowManager.bc_live_locks = BoolProperty(
+        name="Live Locks", default=True, options={'SKIP_SAVE'},
+        description="Apply padlock clicks and Quick Locks immediately, without adding constraints")
     bpy.types.WindowManager.bc_joint_copy = StringProperty(options={'SKIP_SAVE', 'HIDDEN'})
     bpy.types.VIEW3D_MT_pose.append(_pose_menu)
 
 
 def unregister():
     bpy.types.VIEW3D_MT_pose.remove(_pose_menu)
+    del bpy.types.WindowManager.bc_live_locks
     del bpy.types.WindowManager.bc_joint_copy
     del bpy.types.PoseBone.bc_joint
     for cls in reversed(CLASSES):
