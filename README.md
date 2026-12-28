@@ -6,7 +6,7 @@ Two animation add-ons for **Bforartists** (the Blender fork), plus an optional r
 |---|---|---|
 | **Anim Assist** | 12.11.3 | Animation tools for key editing, breakdowns, retiming, matching, mirroring, baking, layers and lipsync. Seven Timeline families expose 96 searchable actions. Ten configurable numeric tools offer inline or popout sliders in a row at the bottom of the Timeline, with per-tool settings and user-named layouts. A stage dropdown (All, Block, Spline, Polish, Deliver) gives each animation phase its own customisable toolset; Find searches every tool and Hover Explainers can be Full, Short or Off. Includes editor-specific NLA, Graph and Dope Sheet sidebars, plus adaptive Drivers controls for response curves, native settings and diagnostics. Inspired by Maya's AnimBot. |
 | **Ghost Tool** | 4.3.3 | Direct viewport tools with hold-open settings, separate Before/Ahead sample counts, persistent marker dragging and explicit Wire/Solid styles. Ghost keyframe visualization and manipulation: generates draggable in-between markers in 3D space and recalculates f-curves live. Includes onion skinning, motion trails, easing presets, snapshots, Physics Feel archetypes, and Visual Diff Mode. Persistent Top Toolbar, right sidebar and left Tool Shelf locations share feature controls. Marker and Compare target names fold independently. Cached visibility controls preserve previews. Ghosts pause during native gestures and refresh after animation edits settle. Live marker and skin updates default off. |
-| **BoneCraft** | 9.4.1 (source) | Auto-rigging for humanoid characters (VRoid/VRM and similar): a Rig Builder wizard that finds the joints on the mesh, generates a skeleton and skin weights, then builds an animator control rig: IK/FK arms and legs with no-pop switching, a Control Picker, twist bones, joint corrective shapes, skirt/dress bones, and face controls (eye aim, blinks, jaw with lip follow). Includes rig preparation for mapping, pose preview and baking deform-only copies. Also retargets walk/run clips and exports to VRChat, Unity and Unreal, with an optional T-pose export. Manual: [bonecraft/docs](bonecraft/docs/README.md). |
+| **BoneCraft** | 9.4.1 | Auto-rigging for humanoid characters (VRoid/VRM and similar): a Rig Builder wizard that finds the joints on the mesh, generates a skeleton and skin weights, then builds an animator control rig: IK/FK arms and legs with no-pop switching, a Control Picker, twist bones, joint corrective shapes, skirt/dress bones, and face controls (eye aim, blinks, jaw with lip follow). Includes rig preparation for mapping, pose preview and baking deform-only copies. Also retargets walk/run clips and exports to VRChat, Unity and Unreal, with an optional T-pose export. Manual: [bonecraft/docs](bonecraft/docs/README.md). |
 
 BoneCraft is the **advanced version of [BoneForge](https://github.com/Axleonex/BoneForge_ALTERNATIVE_CATS_for_5.0_Blender)**, the free rigging and avatar add-on for standard Blender. It includes everything in BoneForge plus advanced rigging tools that are not available in the open Blender version (see the comparison in [`docs/bonecraft/`](docs/bonecraft/)). It is a separate, optional add-on for rigging characters before you animate them with the tools above. You don't need it to use Anim Assist or Ghost Tool, and they don't need it.
 
@@ -22,7 +22,7 @@ Install add-on ZIPs directly in your existing Bforartists installation.
 |---|---|
 | Anim Assist 12.11.3 | [b4_anim_assist_v12.11.3.zip](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/anim-assist-v12.11.3/b4_anim_assist_v12.11.3.zip) |
 | Ghost Tool 4.3.3 | [b4_ghost_tool_v4.3.3.zip](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/ghost-v4.3.3/b4_ghost_tool_v4.3.3.zip) |
-| BoneCraft 9.4.0 | [BoneCraft-BFA-9.4.0.zip](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.0/BoneCraft-BFA-9.4.0.zip) |
+| BoneCraft 9.4.1 | [BoneCraft-BFA-9.4.1.zip](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.1/BoneCraft-BFA-9.4.1.zip) |
 
 [Release notes and previous versions](https://github.com/Axleonex/B4Artists_Toolkit/releases)
 
@@ -32,7 +32,7 @@ The unpacked, readable source for each tool is in this repository so you can rea
 
 - [`anim_assist/`](anim_assist/) — Anim Assist source (`core/`, `operators/`, `ui/`, `tests/`)
 - [`ghost_tool/`](ghost_tool/) — Ghost Tool source
-- [`bonecraft/boneforge/`](bonecraft/boneforge/) — BoneCraft 9.4.1 source includes [mechanical part preparation](bonecraft/docs/manual/en/07-mechanisms.md#prepare-an-imported-mesh) and **Unlock Object Modes** in **BoneCraft → Overview**. The published ZIP above is version 9.4.0.
+- [`bonecraft/boneforge/`](bonecraft/boneforge/) — BoneCraft 9.4.1 source includes [mechanical part preparation](bonecraft/docs/manual/en/07-mechanisms.md#prepare-an-imported-mesh) and **Unlock Object Modes** in **BoneCraft → Overview**.
 
 ## Documentation
 
