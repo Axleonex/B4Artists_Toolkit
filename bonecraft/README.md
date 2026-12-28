@@ -4,6 +4,8 @@ BoneCraft helps you turn a humanoid mesh into a character you can pose and anima
 
 [Download BoneCraft 9.4.0 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.0/BoneCraft-BFA-9.4.0.zip) · [Watch the 5-minute walkthrough](docs/tutorials/ikfk-beginner.md#watch-and-practice) · [Release notes](../docs/bonecraft/releases/9.4.0/RELEASE-NOTES.md)
 
+**BoneCraft 9.4.1 source** adds [loose-part grouping and origin placement](docs/manual/en/07-mechanisms.md#prepare-an-imported-mesh). Choose **BoneCraft → Overview → Unlock Object Modes** to alternate between meshes and pose bones in the viewport. Choose **Lock Object Modes** to restore the selection restriction. The download above is the published 9.4.0 release.
+
 ## What it does
 
 | Starting point | What BoneCraft helps you do |
