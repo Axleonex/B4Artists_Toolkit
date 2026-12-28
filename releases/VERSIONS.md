@@ -4,6 +4,7 @@ Current repository packages and their publication status.
 
 | Tool | Version | Archive | Bytes | SHA256 prefix | Status |
 |---|---|---|---:|---|---|
+| Anim Assist | 12.11.3 | [b4_anim_assist_v12.11.3.zip](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/anim-assist-v12.11.3/b4_anim_assist_v12.11.3.zip) | 1,964,701 | `b37f9e11282b` | Respects curve and group locks; exact ZIP and Bforartists regression checks passed. |
 | Anim Assist | 12.11.0 | [b4_anim_assist_v12.11.0.zip](b4_anim_assist_v12.11.0.zip) | 656,057 | `900252082894` | Repository build; adaptive Drivers sidebar/header, response curves, native settings and selected-driver diagnostics. |
 | Anim Assist (historical 12.10.3) | 12.10.3 | [b4_anim_assist_v12.10.3.zip](b4_anim_assist_v12.10.3.zip) | 649,040 | `b6711cf2bf61` | Timeline tooltip routing, popup clearance, and faster toolbar and slider previews. |
 | Anim Assist (historical 12.10.2) | 12.10.2 | [b4_anim_assist_v12.10.2.zip](b4_anim_assist_v12.10.2.zip) | 648,792 | `4639b69abe7d` | Fixed Timeline toolbar height, click handling and Settings dismissal. |
