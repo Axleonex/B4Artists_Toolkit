@@ -1,10 +1,10 @@
-# BoneCraft · [Download 9.12.0 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.12.0/BoneCraft-BFA-9.12.0.zip)
+# BoneCraft · [Download 9.13.0 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.13.0/BoneCraft-BFA-9.13.0.zip)
 
 BoneCraft rigs a humanoid character so you can animate it with Anim Assist,
 and Ghost Tool. It is optional: the animation tools work on any
 rig, and BoneCraft does not need them.
 
-- [Add Rig Handles](../../bonecraft/docs/manual/en/07-mechanisms.md#add-rig-handles) | [Auto Control Rig](../../bonecraft/docs/manual/en/07-mechanisms.md#auto-control-rig) | [IK/FK Creator](../../bonecraft/docs/manual/en/07-mechanisms.md#ikfk-creator) | [Release notes](releases/9.12.0/RELEASE-NOTES.md) and [rig preparation guide](../../bonecraft/docs/rig-preparation.md)
+- [Add Rig Handles](../../bonecraft/docs/manual/en/07-mechanisms.md#add-rig-handles) | [Shape Library](../../bonecraft/docs/manual/en/07-mechanisms.md#shape-library) · [Bake Rig](../../bonecraft/docs/manual/en/07-mechanisms.md#bake-rig) · [Auto Control Rig](../../bonecraft/docs/manual/en/07-mechanisms.md#auto-control-rig) | [IK/FK Creator](../../bonecraft/docs/manual/en/07-mechanisms.md#ikfk-creator) | [Release notes](releases/9.13.0/RELEASE-NOTES.md) and [rig preparation guide](../../bonecraft/docs/rig-preparation.md)
 - **Requires:** Bforartists (it refuses to run on standard Blender)
 
 ## BoneCraft and BoneForge

@@ -115,6 +115,8 @@ def explain(arm, rid):
 # -- drawing ----------------------------------------------------------------
 
 def draw_root(layout, context):
+    from ..taskboard import bone_piston
+    bone_piston.draw(layout, context)
     arm, rec = _rig(context)
     if arm is None:
         if (wing_contact.active_rig(context) is not None

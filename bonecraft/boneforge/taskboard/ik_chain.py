@@ -20,13 +20,107 @@ BUSY = "This chain is animated, edited or in use."
 ROLES = ("Target", "Slider", "Pole", "Guide")
 
 
+SCALE = "BC IK Scale "
+
+
+class BF_PG_ik_setup(bpy.types.PropertyGroup):
+    parents: bpy.props.BoolProperty(name="From Active Bone")
+    count: bpy.props.IntProperty(name="Chain Length", default=2, min=2, max=255)
+    endpoint: bpy.props.EnumProperty(name="Target", items=[
+        ("TAIL", "Tail", "Reach the last tip"), ("HEAD", "Head", "End the chain before the last bone"),
+        ("CURSOR", "3D Cursor", "Place the IK target at the cursor"),
+        ("POINT", "Custom", "Armature coordinates")])
+    position: bpy.props.FloatVectorProperty(name="Position", subtype='TRANSLATION')
+    pole: bpy.props.EnumProperty(name="Pole", items=[("AUTO", "Auto", "Free two-bone chains"),
+        ("ON", "Always", "Add an elbow guide"), ("OFF", "Off", "No pole")])
+    distance: bpy.props.FloatProperty(name="Pole Distance", min=.02, default=.55)
+    direction: bpy.props.EnumProperty(name="Direction", items=[(k, k, k) for k in
+                                            ("Auto", "+X", "-X", "+Y", "-Y", "+Z", "-Z")])
+    limits: bpy.props.BoolProperty(name="Respect Joint Limits", default=True)
+    stretch: bpy.props.BoolProperty(name="Stretch", default=False)
+    amount: bpy.props.FloatProperty(name="Stretch Weight", min=.001, max=1, default=.1)
+    maximum: bpy.props.FloatProperty(name="Max Reach", min=1, max=10, default=1.25)
+    volume: bpy.props.BoolProperty(name="Preserve Volume")
+    vertical: bpy.props.BoolProperty(name="Vertical")
+    length: bpy.props.FloatProperty(name="Length", min=.1, max=10, default=1)
+    offset: bpy.props.FloatVectorProperty(name="Offset", subtype='TRANSLATION')
+    angle: bpy.props.FloatProperty(name="Rotation", subtype='ANGLE')
+    snap: bpy.props.BoolProperty(name="Snap at 50%")
+    labels: bpy.props.BoolProperty(name="Show FK / IK", default=True)
+    knob: bpy.props.EnumProperty(name="Shape", items=[(k,k,k) for k in ("Box","Ring","Diamond","Globe")])
+    color: bpy.props.FloatVectorProperty(name="Switch", subtype='COLOR', min=0, max=1, default=(1,.39,.12))
+    rail: bpy.props.FloatVectorProperty(name="Guide", subtype='COLOR', min=0, max=1, default=(.72,.9,1))
+    target: bpy.props.FloatVectorProperty(name="IK", subtype='COLOR', min=0, max=1, default=(.12,.98,.65))
+    elbow: bpy.props.FloatVectorProperty(name="Pole", subtype='COLOR', min=0, max=1, default=(1,.64,.13))
+
+
+def _options(layout, opts, creating, has_pole=True):
+    if creating:
+        layout.prop(opts, "parents", text=T("From Active Bone"))
+        if opts.parents:
+            layout.prop(opts, "count", text=T("Chain Length"))
+        layout.prop(opts, "endpoint", text=T("Target"))
+        if opts.endpoint == "POINT":
+            layout.prop(opts, "position")
+        layout.prop(opts, "pole", text=T("Pole"))
+        layout.prop(opts, "limits", text=T("Respect Joint Limits"))
+        layout.prop(opts, "stretch", text=T("Stretch"))
+        if opts.stretch:
+            for key in ("amount", "maximum", "volume"):
+                layout.prop(opts, key)
+    if has_pole and (not creating or opts.pole != "OFF"):
+        layout.prop(opts, "distance", text=T("Pole Distance"))
+        layout.prop(opts, "direction")
+    head, body = layout.panel("bc_slider_style", default_closed=True)
+    head.label(text=T("Viewport Switch"))
+    if body:
+        for key in ("vertical", "length", "offset", "angle", "snap", "labels", "knob", "color", "rail", "target", "elbow"):
+            body.prop(opts, key)
+
+
+def _tune(parts, opts):
+    from math import pi
+    guide, slider = parts["Guide"], parts["Slider"]
+    guide.custom_shape = _rail(opts.labels)
+    guide.color.custom.normal = opts.rail
+    slider.custom_shape = fk._widget(opts.knob)
+    slider.color.custom.normal = opts.color
+    parts["Target"].color.custom.normal = opts.target
+    if "Pole" in parts:
+        parts["Pole"].color.custom.normal = opts.elbow
+    if slider.parent == guide:
+        guide.rotation_mode = 'XYZ'
+        guide.rotation_euler.y = opts.angle - (pi/2 if opts.vertical else 0)
+        guide.location = opts.offset
+        guide.scale = (opts.length,)*3
+    slider["_bc_snap"] = opts.snap
+    slider["_bc_dist"] = opts.distance
+    slider["_bc_dir"] = opts.direction
+
+
+def _expression(slider):
+    width = slider[WIDTH]
+    if slider.get("_bc_snap"):
+        return f"1 if travel >= {width*.5!r} else 0"
+    return f"min(1,max(0,travel/{width!r}))"
+
+
 def _sources(ctx):
     pairs = fk._pairs(ctx.object)
     selected = (pairs.get(p.name, (p,))[0] for p in _selection(ctx))
+    opts = ctx.window_manager.bc_ik_setup
     bones = {p.name: p for p in selected}
+    if opts.parents and bones:
+        end = next(iter(bones.values()))
+        items = [end, *end.parent_recursive][:opts.count]
+        if len(items) != opts.count:
+            return []
+        bones = {p.name: p for p in items}
     chain = sorted(bones.values(), key=lambda b: len(b.parent_recursive))
     if len(chain) < 2 or any(b.parent != a for a, b in zip(chain, chain[1:])):
         return []
+    if opts.endpoint == "HEAD":
+        return chain[:-1] if len(chain) > 2 else []
     return chain
 
 
@@ -44,10 +138,10 @@ def _parts(arm, uid):
                   key=lambda b: len(b.parent_recursive)), helpers
 
 
-def _rail():
+def _rail(labels=True):
     # The track is drawn in the armature XZ plane with FK and IK at the stops.
     for obj in bpy.data.objects:
-        if obj.type == 'MESH' and obj.get("_bc_rail"):
+        if obj.type == 'MESH' and obj.get("_bc_rail") and obj.get("_bc_labels", True) == labels:
             return obj
     verts, edges = [], []
     for line in [[(0, 0), (1, 0)], [(0, -.055), (0, .055)], [(1, -.055), (1, .055)],
@@ -55,6 +149,8 @@ def _rail():
                  [(-.14, -.07), (-.14, .07)], [(-.065, .07), (-.14, 0), (-.065, -.07)],
                  [(1.08, -.07), (1.08, .07)], [(1.13, -.07), (1.13, .07)],
                  [(1.205, .07), (1.13, 0), (1.205, -.07)]]:
+        if not labels and len(verts) >= 6:
+            break
         i = len(verts)
         for x, z in line:
             margin = -.08 if x < 0 else .08 if x > 1 else 0
@@ -64,6 +160,7 @@ def _rail():
     mesh.from_pydata(verts, edges, [])
     mesh.update()
     obj = bpy.data.objects.new(mesh.name, mesh)
+    obj["_bc_labels"] = labels
     obj["_bc_rail"] = True
     return obj
 
@@ -84,12 +181,16 @@ def _style(pb, shape, size, color):
 def _solve_axes(src, solver):
     # Solver settings provide an initial approximation. The originals retain
     # the live limit stack, including BoneCraft's transformed joint spaces.
+    for ax in 'xyz':
+        setattr(solver, "use_ik_limit_" + ax, getattr(src, "use_ik_limit_" + ax))
+        for side in ("ik_min_", "ik_max_"):
+            setattr(solver, side+ax, getattr(src, side+ax))
     for axis, locked in zip("xyz", src.lock_rotation):
         setattr(solver, "lock_ik_" + axis, locked or getattr(src, "lock_ik_" + axis))
     for c in src.constraints:
         if c.type != 'LIMIT_ROTATION' or c.owner_space != 'LOCAL' or c.mute or c.influence != 1:
             continue
-        if any(x.type == 'COPY_ROTATION' for x in src.constraints):
+        if any(x.type == 'COPY_ROTATION' and not x.name.startswith(LINK) for x in src.constraints):
             continue
         for axis in 'xyz':
             if not getattr(c, "use_limit_" + axis):
@@ -103,14 +204,18 @@ def _solve_axes(src, solver):
                 setattr(solver, "ik_max_" + axis, hi)
 
 
-def _bend(chain):
+def _bend(chain, slider):
     start, end = chain[0].head, chain[-1].tail
     v = (end - start).normalized()
     offset = chain[1].head - start
     direction = offset - v * offset.dot(v)
     if direction.length < .00001:
         direction = v.orthogonal()
-    return chain[1].head + direction.normalized() * sum(b.length for b in chain) * .55
+    axis = slider.get("_bc_dir", "Auto")
+    if axis != "Auto":
+        direction = Vector()
+        direction["XYZ".index(axis[-1])] = 1 if axis.startswith("+") else -1
+    return chain[1].head + direction.normalized() * sum(b.length for b in chain) * slider.get("_bc_dist", .55)
 
 
 def _move_to(pb, point):
@@ -123,20 +228,24 @@ def _match(ctx, chain, parts):
     _move_to(parts["Target"], chain[-1].tail)
     if "Pole" in parts:
         from boneforge.advanced_rigging.control_layer import compute_pole_angle
-        pole = _bend(chain)
+        pole = _bend(chain, parts["Slider"])
         _move_to(parts["Pole"], pole)
-        con = parts["M1"].constraints[0]
+        con = parts[f"M{len(chain)-1}"].constraints[0]
         con.pole_angle = -compute_pole_angle(chain[0], chain[-1].tail, pole)
     ctx.view_layer.update()
 
 
-def _link(src, solver, slider, index, uid):
-    link = src.constraints.new('COPY_ROTATION')
-    link.name = LINK + uid
+def _link(src, solver, slider, index, uid, scale=False):
+    link = src.constraints.new('COPY_SCALE' if scale else 'COPY_ROTATION')
+    link.name = (SCALE if scale else LINK) + uid
     link.target, link.subtarget = src.id_data, solver.name
     link.owner_space = link.target_space = 'LOCAL'
     link.influence = 0
     src.constraints.move(len(src.constraints)-1, index)
+    _drive(link, src, slider)
+
+
+def _drive(link, src, slider):
     driver = link.driver_add("influence").driver
     var = driver.variables.new()
     var.name, var.type = "travel", 'TRANSFORMS'
@@ -144,17 +253,18 @@ def _link(src, solver, slider, index, uid):
     v.id, v.bone_target = src.id_data, slider.name
     v.transform_type, v.transform_space = 'LOC_X', 'LOCAL_SPACE'
     # A simple expression works with automatic Python execution disabled.
-    driver.expression = f"min(1,max(0,travel/{slider[WIDTH]!r}))"
+    driver.expression = _expression(slider)
 
 
 def _discard(arm, uid, names):
     for src in arm.pose.bones:
         if src.get(ID) != uid or src.get(ROLE):
             continue
-        link = src.constraints.get(LINK + uid)
-        if link:
-            link.driver_remove("influence")
-            src.constraints.remove(link)
+        for prefix in (LINK, SCALE, "BC Volume "):
+            link = src.constraints.get(prefix + uid)
+            if link:
+                link.driver_remove("influence")
+                src.constraints.remove(link)
         del src[ID]
     if names:
         fk._delete_bones(arm, names)
@@ -165,7 +275,9 @@ def _make(ctx, chain):
     uid = uuid4().hex[:16]
     names = [b.name for b in chain]
     width = sum(b.length for b in chain) * .23
-    pole = len(chain) == 2 and not any(any(b.lock_rotation) for b in chain)
+    opts = ctx.window_manager.bc_ik_setup
+    pole = opts.pole == "ON" or (opts.pole == "AUTO" and len(chain) == 2
+                                 and not any(any(b.lock_rotation) for b in chain))
     created = {}
     try:
         bpy.ops.object.mode_set(mode='EDIT')
@@ -194,6 +306,13 @@ def _make(ctx, chain):
                 b.parent, b.use_deform = parent, False
                 b.head = origin if role in ("Guide", "Slider") else tip
                 b.tail = b.head + Vector((0, width, 0))
+            bones[created["Slider"]].parent = bones[created["Guide"]]
+            if opts.stretch:
+                base = bones.new("MCH-IK-Anchor")
+                base.head = bones[names[0]].head
+                base.tail = base.head + Vector((0, width, 0))
+                base.parent, base.use_deform = parent, False
+                created["Mount"] = base.name
         finally:
             bpy.ops.object.mode_set(mode='POSE')
         group = arm.data.collections.get(GROUP)
@@ -207,7 +326,10 @@ def _make(ctx, chain):
             for g in list(pb.bone.collections):
                 if g != group:
                     g.unassign(pb.bone)
-            pb.bone.hide = role.startswith("M")
+            if hasattr(pb, "hide"):
+                pb.hide = role.startswith("M")
+            else:
+                pb.bone.hide = role.startswith("M")
         guide, slider = parts["Guide"], parts["Slider"]
         _style(guide, _rail(), 1, (.72, .90, 1.0))
         guide.bone.hide_select = True
@@ -221,24 +343,49 @@ def _make(ctx, chain):
         _style(parts["Target"], fk._widget("Globe"), .22, (.12, .98, .65))
         if pole:
             _style(parts["Pole"], fk._widget("Diamond"), .15, (1, .64, .13))
+        _tune(parts, opts)
         chain = [arm.pose.bones[n] for n in names]
         for i, src in enumerate(chain):
             solver = parts[f"M{i}"]
             solver.rotation_mode = src.rotation_mode
             solver.matrix_basis = arm.convert_space(pose_bone=src, matrix=src.matrix,
                                                     from_space='POSE', to_space='LOCAL')
-            _solve_axes(src, solver)
+            if opts.limits:
+                _solve_axes(src, solver)
+            if opts.stretch:
+                solver.ik_stretch = opts.amount
+        if opts.stretch:
+            cap = parts["Target"].constraints.new("LIMIT_DISTANCE")
+            cap.name = "BC Reach"
+            cap.target, cap.subtarget = arm, parts["Mount"].name
+            cap.owner_space = cap.target_space = 'POSE'
+            cap.distance = sum(b.bone.length for b in chain) * opts.maximum
+            cap.limit_mode = 'LIMITDIST_INSIDE'
         ctx.view_layer.update()
         ik = parts[f"M{len(chain)-1}"].constraints.new('IK')
         ik.target, ik.subtarget = arm, parts["Target"].name
-        ik.chain_count, ik.use_stretch, ik.use_tail = len(chain), False, True
+        ik.chain_count, ik.use_stretch, ik.use_tail = len(chain), opts.stretch, True
         if pole:
             ik.pole_target, ik.pole_subtarget = arm, parts["Pole"].name
         _match(ctx, chain, parts)
+        if opts.endpoint == "CURSOR":
+            _move_to(parts["Target"], arm.matrix_world.inverted_safe() @ ctx.scene.cursor.location)
+        elif opts.endpoint == "POINT":
+            _move_to(parts["Target"], Vector(opts.position))
         pairs = fk._pairs(arm)
         for i, src in enumerate(chain):
             src[ID] = uid
-            _link(src, parts[f"M{i}"], slider, int(src.name in pairs), uid)
+            index = int(src.name in pairs)
+            _link(src, parts[f"M{i}"], slider, index, uid)
+            if opts.stretch:
+                _link(src, parts[f"M{i}"], slider, index+1, uid, scale=True)
+                if opts.volume:
+                    volume = src.constraints.new("MAINTAIN_VOLUME")
+                    volume.name = "BC Volume " + uid
+                    volume.owner_space = 'LOCAL'
+                    volume.free_axis = 'SAMEVOL_Y'
+                    src.constraints.move(len(src.constraints)-1, index+2)
+                    _drive(volume, src, slider)
         arm.update_tag()
         ctx.view_layer.update()
         fk._select(arm, [slider.name])
@@ -279,7 +426,7 @@ def _problem(ctx, chain):
 class BF_OT_create_ik_chain(fk._TranslatedTip, Operator):
     bl_idname = "boneforge.create_ik_chain"
     bl_label = "Create IK/FK"
-    bl_description = "Place a target at the last tail and keep the current FK pose"
+    bl_description = "Create an IK target and viewport switch while keeping the current FK pose"
     bl_options = {'REGISTER', 'UNDO'}
 
     @classmethod
@@ -297,9 +444,9 @@ class BF_OT_create_ik_chain(fk._TranslatedTip, Operator):
         return {'FINISHED'}
 
 
-def _safe(arm, uid, chain, parts):
+def _safe(arm, uid, chain, parts, baking=False):
     expected = {"Target", "Slider", "Guide"} | {f"M{i}" for i in range(len(chain))}
-    if (len(chain) < 2 or set(parts) - {"Pole"} != expected
+    if (len(chain) < 2 or set(parts) - {"Pole", "Mount"} != expected
             or any(p.parent != prev for prev, p in zip(chain, chain[1:]))):
         return False
     allowed = set()
@@ -310,11 +457,28 @@ def _safe(arm, uid, chain, parts):
             return False
         allowed.add(link)
         drivers.add(link.path_from_id("influence"))
+        if "Mount" in parts:
+            volume = src.constraints.get("BC Volume " + uid)
+            if volume and volume.type != 'MAINTAIN_VOLUME':
+                return False
+            scale = src.constraints.get(SCALE + uid)
+            if not scale or scale.type != 'COPY_SCALE' or scale.target != arm or scale.subtarget != link.subtarget:
+                return False
+            for c in (scale, src.constraints.get("BC Volume " + uid)):
+                if c:
+                    allowed.add(c)
+                    drivers.add(c.path_from_id("influence"))
+    if "Mount" in parts:
+        cap = parts["Target"].constraints.get("BC Reach")
+        if not cap or cap.type != 'LIMIT_DISTANCE' or cap.target != arm or cap.subtarget != parts["Mount"].name:
+            return False
     for role, pb in parts.items():
-        if (fk._animated(pb) or pb.bone.use_deform or
+        if ((not baking and fk._animated(pb)) or pb.bone.use_deform or
                 any(ch not in parts.values() for ch in pb.children)):
             return False
         expect = 'LIMIT_LOCATION' if role == "Slider" else 'IK' if role == f"M{len(chain)-1}" else None
+        if role == "Target" and "Mount" in parts:
+            expect = 'LIMIT_DISTANCE'
         if [c.type for c in pb.constraints] != ([expect] if expect else []):
             return False
         allowed.update(pb.constraints)
@@ -351,6 +515,8 @@ def _safe(arm, uid, chain, parts):
 ACTIONS = {
     "FK": "FK", "IK": "IK", "Match": "Match Target to FK", "Snap": "Match FK to IK",
     "Target": "Select Target", "Pole": "Select Pole", "Slider": "Select Switch",
+    "Refresh": "Refresh Solver", "Style": "Apply Switch Style", "Recalc": "Recalculate Pole",
+    "Plus": "+90°", "Minus": "−90°", "Flip": "180°", "Reset": "Reset Pole",
     "Source": "Select FK", "Remove": "Remove IK/FK",
 }
 
@@ -399,6 +565,38 @@ class BF_OT_ik_chain_action(Operator):
             if group and not group.bones and not group.children and group.get(ID):
                 arm.data.collections.remove(group)
             fk._select(arm, names)
+        elif k in {"Refresh", "Style", "Recalc", "Plus", "Minus", "Flip", "Reset"}:
+            from math import pi
+            opts = context.window_manager.bc_ik_setup
+            if not _safe(arm, uid, chain, parts, baking=True):
+                self.report({'WARNING'}, T(BUSY))
+                return {'CANCELLED'}
+            ik = parts[f"M{len(chain)-1}"].constraints[0]
+            if k == "Refresh":
+                for i, src in enumerate(chain):
+                    _solve_axes(src, parts[f"M{i}"])
+            elif k == "Style":
+                if slider.parent != parts["Guide"]:
+                    self.report({'INFO'}, T("Legacy switch keeps its track placement."))
+                _tune(parts, opts)
+                paths = {c.path_from_id("influence") for p in chain for c in p.constraints
+                         if c.name in (LINK + uid, SCALE + uid, "BC Volume " + uid)}
+                for fc in (arm.animation_data.drivers if arm.animation_data else ()):
+                    if fc.data_path in paths:
+                        fc.driver.expression = _expression(slider)
+            elif "Pole" not in parts:
+                return {'CANCELLED'}
+            elif k == "Recalc":
+                from boneforge.advanced_rigging.control_layer import compute_pole_angle
+                slider["_bc_dist"], slider["_bc_dir"] = opts.distance, opts.direction
+                pole = _bend(chain, slider)
+                _move_to(parts["Pole"], pole)
+                ik.pole_angle = -compute_pole_angle(chain[0], chain[-1].tail, pole)
+            else:
+                delta = {"Plus": pi/2, "Minus": -pi/2, "Flip": pi, "Reset": -ik.pole_angle}
+                ik.pole_angle = (ik.pole_angle + delta[k] + pi) % (2*pi) - pi
+            arm.update_tag()
+            context.view_layer.update()
         elif k == "Snap":
             if slider.location.x < slider[WIDTH] * .99999:
                 self.report({'WARNING'}, T("Switch to IK first."))
@@ -407,7 +605,9 @@ class BF_OT_ik_chain_action(Operator):
             for b in chain:
                 dst = pairs[b.name][1] if b.name in pairs else b
                 local = arm.convert_space(pose_bone=b, matrix=b.matrix, from_space='POSE', to_space='LOCAL')
-                _, rot, _ = local.decompose()
+                _, rot, scale = local.decompose()
+                if "Mount" in parts:
+                    dst.scale = scale
                 if dst.rotation_mode == 'QUATERNION':
                     dst.rotation_quaternion = rot
                 elif dst.rotation_mode == 'AXIS_ANGLE':
@@ -428,7 +628,7 @@ class BF_OT_ik_chain_action(Operator):
                 picks = [pairs[b.name][1] if b.name in pairs else b for b in chain]
             else:
                 picks = [parts["Target" if k == "IK" else k]]
-            if any(b.bone.hide or b.bone.hide_select or (b.bone.collections and
+            if any(getattr(b, "hide", b.bone.hide) or b.bone.hide_select or (b.bone.collections and
                    not any(fk._visible(g) for g in b.bone.collections)) for b in picks):
                 self.report({'WARNING'}, T("Show and unlock the target bones first."))
                 return {'CANCELLED'}
@@ -463,6 +663,10 @@ class BF_PT_sb_ik_chain(Panel):
             chain = _sources(context) if fk._editable(context) else []
             why = _problem(context, chain) if fk._editable(context) else "Use one editable, single-user armature in Pose Mode."
             draw_wrapped(layout, context, T(why) if why else chain[0].name + " → " + chain[-1].name)
+            header, body = layout.panel("bc_ik_options", default_closed=True)
+            header.label(text=T("Chain Options"))
+            if body:
+                _options(body, context.window_manager.bc_ik_setup, True)
             layout.operator(BF_OT_create_ik_chain.bl_idname, text=T("Create IK/FK"))
             return
         chain, parts = _parts(context.object, uid)
@@ -472,6 +676,8 @@ class BF_PT_sb_ik_chain(Panel):
         draw_wrapped(layout, context, chain[0].name + " → " + chain[-1].name)
         s = parts["Slider"]
         mix = round(max(0, min(1, s.location.x / s[WIDTH])), 5)
+        if s.get("_bc_snap"):
+            mix = float(mix >= .5)
         row = layout.row(align=True)
         for key in ("FK", "IK"):
             row.operator(BF_OT_ik_chain_action.bl_idname, text=key,
@@ -490,6 +696,19 @@ class BF_PT_sb_ik_chain(Panel):
             layout.prop(context.object, "show_in_front", text=T("In Front"))
         if not context.object.data.show_bone_custom_shapes:
             layout.prop(context.object.data, "show_bone_custom_shapes")
+        header, body = layout.panel("bc_ik_adjust", default_closed=True)
+        header.label(text=T("Chain Options"))
+        if body:
+            _action(body, "Refresh")
+            _options(body, context.window_manager.bc_ik_setup, False, "Pole" in parts)
+            if "Pole" in parts:
+                _action(body, "Recalc")
+                row = body.row(align=True)
+                for key in ("Minus", "Plus", "Flip"):
+                    _action(row, key)
+                _action(body, "Reset")
+                body.prop(parts[f"M{len(chain)-1}"].constraints[0], "pole_angle")
+            _action(body, "Style")
         _action(layout, "Remove")
 
 
@@ -522,6 +741,8 @@ _CLASSES = (BF_OT_create_ik_chain, BF_OT_ik_chain_action, BF_MT_ik_chain, BF_PT_
 
 def register():
     from boneforge.core.access import BC_PT_shelf_pose
+    bpy.utils.register_class(BF_PG_ik_setup)
+    bpy.types.WindowManager.bc_ik_setup = bpy.props.PointerProperty(type=BF_PG_ik_setup)
     for cls in _CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.VIEW3D_MT_pose.append(_menu)
@@ -532,5 +753,7 @@ def unregister():
     from boneforge.core.access import BC_PT_shelf_pose
     BC_PT_shelf_pose.remove(_shelf)
     bpy.types.VIEW3D_MT_pose.remove(_menu)
+    del bpy.types.WindowManager.bc_ik_setup
+    bpy.utils.unregister_class(BF_PG_ik_setup)
     for cls in reversed(_CLASSES):
         bpy.utils.unregister_class(cls)

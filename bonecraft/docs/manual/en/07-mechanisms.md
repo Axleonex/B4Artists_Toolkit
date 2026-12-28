@@ -92,6 +92,23 @@ Open **Add Rig Handles → Custom Shapes** with an FK handle, a driven bone or a
 - **Copy Active Shape** shares a drawing. Select the destination handles first and the source handle last. The individual sizes, offsets, rotations, colors and pivots stay intact. **Edit Shape Copy** keeps subsequent edits independent.
 - For a live reference to an object, use **Controller Appearance → Shape**. Use **Size**, **Offset** and **Rotation** to place the drawing. The object origin matters for a live reference.
 
+### Shape Library
+
+Select FK handles or choose **Shape Existing Bones** and select the originals. Open **Add Rig Handles → Shape Library** and click the name under a thumbnail. The library includes 18 basic, mechanical and anatomy shapes. Search by name or folder and use the star to filter favorites.
+
+To reuse your own wire shape, assign a mesh under **Custom Shapes**, enter a folder and a unique name in **Shape Library**, then click **Save Active Shape**. The library stores mesh vertices and edges in your local BoneCraft configuration. Export a JSON copy to share custom shapes and favorites. Import merges entries and rejects conflicting names. Deleting a library entry leaves applied shapes in the scene.
+
+**Controller Appearance** changes the selected drawings. Use **Set Size** for a uniform size or disable Uniform for XYZ. **Fit to Mesh** estimates the width from attached geometry and uses a default size without geometry. **Match Active** copies the active style. **Reset Appearance** recalls the initial display for new handles or the first saved appearance for older handles. The individual fields below affect only the named active handle.
+
+### Bake Rig
+
+1. Save a copy and set the scene frame range to cover the entire motion you want to keep. Select a BoneCraft handle or a driven bone in Pose Mode.
+2. Open **Add Rig Handles → Bake Rig**. Selection includes the complete IK chain for each selected member. Choose **Entire Armature** for every managed FK and IK control.
+3. Check Start and End. Keep **Keep Backup** on for a hidden copy of the rig with its original action. The backup shares the existing scene meshes and does not rebind them. Disable **Remove Controls** to leave the handles with their control links muted.
+4. Confirm and scrub the result. BoneCraft keys location, rotation and scale on the original bones in a new action, checks the evaluated poses at each integer frame, and removes managed controls only after verification. Joint constraints stay in place. Motion outside this range and between sampled frames is not verified. Control removal affects the entire timeline.
+
+Use one active action. NLA tracks, driven helpers, external dependencies or a pose mismatch can block the bake. If that happens, read the warning and keep the original rig.
+
 ## IK/FK Creator
 
 In Pose Mode, open **BoneCraft → Rigging → IK/FK Creator**. This creator works on hand-built chains. The Rig Builder tools for generated rigs remain separate.
@@ -103,7 +120,31 @@ In Pose Mode, open **BoneCraft → Rigging → IK/FK Creator**. This creator wor
 5. The endpoint buttons recall their respective poses. To match an FK pose, click **Match Target to FK** before switching to IK. This aligns the tip and any pole. An underdetermined chain may bend differently. **Match FK to IK** at full IK transfers rotations and switches to FK. Key the switch’s local X location and control transforms yourself as needed.
 6. **Remove IK/FK** returns to FK and removes this setup’s helpers, links and drivers. Use **Match FK to IK** first to keep an IK pose. Animation or other uses of helper bones can block removal. To remove the FK handles too, use **Add Rig Handles → Remove FK Controls**. To remove joint limits, use **Add Joint Constraints**.
 
-The solver uses hidden copies and blends local rotations before the original joint limits. Its initial axis locks and supported local angular ranges come from the originals at creation. If you change those settings, rebuild the IK chain before animation to refresh the solver. Reach and joint limits can keep the tip short of the target. This tool does not bake existing animation.
+The solver uses hidden copies and blends local rotations before the original joint limits. Its initial axis locks and supported local angular ranges come from the originals at creation. If you change those settings, choose **Chain Options → Refresh Solver**. Reach and joint limits can keep the tip short of the target. Use **Bake Rig** to transfer animation to the originals.
+
+### Chain Options
+
+Before creation, select a consecutive chain or enable **From Active Bone** and set **Chain Length** to count up the parent chain, including the active bone. **Tail** targets the last tip. **Head** stops at the previous tail and needs at least three selections. For a connected chain that point is the last head. **3D Cursor** and **Custom** place the initial target elsewhere, so switching to IK may move the rig. Custom coordinates use armature space.
+
+**Pole** defaults to Auto for free two-bone chains. Choose Always to add a guide to a longer chain or Off for a fixed mechanical bend plane. Set direction and distance, then use **Recalculate Pole** on an existing guide. The angle buttons rotate the bend plane. **Reset Pole** sets the angle to zero. Keep **Respect Joint Limits** enabled to initialize supported solver axes. Existing constraints on the originals remain active.
+
+**Viewport Switch** controls track orientation, offset, rotation, relative length, labels, knob shape and colors. Click **Apply Switch Style** to apply the current panel settings to an existing chain. Older switches retain their original placement. Enable **Snap at 50%** for a hard switch. Otherwise, travel blends continuously. Settings are shared between operations in the current session.
+
+## Orient Rig
+
+In Pose Mode choose **Bone Management → Orient Rig → Analyze Axes** to show local axes and compare selected Z axes to the active bone. **Align to Active** adjusts roll using its Z direction. **Recalculate Roll** uses a reference axis. **Flip Direction** swaps heads and tails and disconnects affected joints on the preview. The default preview creates a separate rest skeleton beside the original. Check it before changing any unbound skeleton. Use the preview for animated, constrained or bound rigs.
+
+## Chain Tools
+
+Under **Advanced Rigging → Chain Tools**, select the original bones in Pose Mode.
+
+- **Distribute Rotation** divides a total local angle evenly or biases it toward the root or tip. Use Live Driver on unanimated Euler bones to expose one angle on the armature. Select a driven handle to edit the value.
+- **Generate Twist Bones** adds deform segments along local Y. They inherit the source swing and take progressively more twist. **Split Mesh Weights** is off by default. Enabling it moves weights from the original group to adjacent twist groups on meshes with a matching armature modifier. Save a copy before changing weights.
+- **Stretch Chain** creates a switchable IK chain with stretch enabled. Switch to IK and move the target beyond normal reach. Max Reach is a multiple of the rest length. Stretch Weight controls solver flexibility. Preserve Volume adds local compensation. Leave stretch off for rigid links.
+
+## Piston From Bones
+
+Select the rod anchor first, then the cylinder anchor last. In **Mechanisms → Piston From Bones**, check both names and set overlap. The two new bones aim at the opposite anchor heads. Attach cylinder and rod meshes separately with **Mesh to Bone**. Keep **Stretch Rod** off for sliding rigid parts. To remove the pair, detach the meshes and select either generated bone, then click **Remove Piston**.
 
 ## What Mechanisms does
 

@@ -9,7 +9,7 @@ from bpy.types import Menu, Operator, Panel
 from boneforge.core.helpers import draw_wrapped
 from boneforge.i18n import T
 from .joint_presets import _locks, _restore, _selection
-from . import auto_handles
+from . import auto_handles, handle_library, handle_style, control_bake
 
 _TAG = "_bc_fk_id"
 _LINK = "BoneCraft FK "
@@ -194,6 +194,7 @@ def _build(arm, names, *, organize=True, configure=None):
             ctrl.color.custom.active = (1, .94, .52)
             if configure:
                 configure(src, ctrl)
+            handle_style.remember(ctrl)
             c = src.constraints.new('COPY_TRANSFORMS')
             links.append((src, c))
             c.name = _LINK + ctrl[_TAG]
@@ -541,8 +542,8 @@ def _shape_options(layout, context):
     layout.operator("boneforge.share_shape", text=T("Copy Active Shape"))
 
 
-def _in_use(arm, ctrl, link):
-    if ctrl.children or ctrl.constraints or _animated(ctrl) or ctrl.bone.use_deform:
+def _in_use(arm, ctrl, link, baking=False):
+    if ctrl.children or ctrl.constraints or (not baking and _animated(ctrl)) or ctrl.bone.use_deform:
         return True
     for obj in bpy.data.objects:
         if obj.parent == arm and obj.parent_bone == ctrl.name:
@@ -620,6 +621,8 @@ class BF_MT_control_rig(Menu):
         _actions(self.layout)
         self.layout.operator("boneforge.auto_handles", text=T("Generate Control Rig"))
         _shape_options(self.layout, context)
+        self.layout.operator_menu_enum("boneforge.handle_style", "action", text=T("Controller Appearance"))
+        self.layout.operator("boneforge.bake_handles", text=T("Bake Rig"))
         self.layout.operator("boneforge.clear_shape", text=T("Clear Shape"))
 
 
@@ -663,6 +666,8 @@ class BF_PT_sb_control_rig(Panel):
             return
         arm = context.active_object
         pairs = _pairs(arm)
+        if pairs or any(p.get("_bc_chain") for p in arm.pose.bones):
+            layout.operator("boneforge.bake_handles", text=T("Bake Rig"), icon='ACTION')
         active = pairs.get(bones[0].name)
         direct = _direct(context)
         name = f"{active[1].name} → {active[0].name}" if active and not direct else bones[0].name
@@ -675,6 +680,7 @@ class BF_PT_sb_control_rig(Panel):
             label = "Select Driven Bones" if active and active[1] == bones[0] else "Select Controls"
             layout.operator(BF_OT_switch_fk.bl_idname, text=T(label), icon='ARROW_LEFTRIGHT')
         layout.operator_menu_enum(BF_OT_control_shape.bl_idname, "shape", text=T("Change Shape"))
+        handle_library.draw(layout, context)
         header, body = layout.panel("bonecraft_custom_shapes", default_closed=True)
         header.label(text=T("Custom Shapes"))
         if body:
@@ -698,6 +704,8 @@ class BF_PT_sb_control_rig(Panel):
         header, body = layout.panel("bonecraft_fk_display", default_closed=True)
         header.label(text=T("Controller Appearance"))
         if body:
+            handle_style.draw(body, context)
+            body.label(text=ctrl.name)
             body.prop(ctrl, "custom_shape", text=T("Shape"))
             body.prop(ctrl, "custom_shape_scale_xyz", text=T("Size"))
             body.prop(ctrl, "custom_shape_translation", text=T("Offset"))
@@ -716,6 +724,9 @@ _CLASSES = (BF_OT_clear_shape, BF_OT_custom_shape, BF_OT_share_shape, BF_OT_edit
 
 def register():
     auto_handles.register()
+    handle_style.register()
+    handle_library.register()
+    control_bake.register()
     for cls in _CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.WindowManager.bc_handle_mesh = bpy.props.PointerProperty(
@@ -737,4 +748,7 @@ def unregister():
     del bpy.types.WindowManager.bc_handle_mesh
     for cls in reversed(_CLASSES):
         bpy.utils.unregister_class(cls)
+    control_bake.unregister()
+    handle_library.unregister()
+    handle_style.unregister()
     auto_handles.unregister()

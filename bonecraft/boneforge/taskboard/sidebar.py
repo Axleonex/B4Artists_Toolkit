@@ -580,6 +580,9 @@ class BF_PT_sb_advanced(Panel):
     def draw(self, context):
         if context.mode != 'POSE':
             self.layout.label(text=T("Select a pose bone."), icon='INFO')
+        else:
+            from . import chain_tools
+            chain_tools.draw(self.layout, context)
 
 
 class BF_PT_sb_management(Panel):
@@ -599,6 +602,8 @@ class BF_PT_sb_management(Panel):
     def draw(self, context):
         from .bone_management import draw_summary
         draw_summary(self.layout, context)
+        from . import bone_axes
+        bone_axes.draw(self.layout, context)
 
 
 class BF_PT_sb_quick_rig(Panel):
@@ -1646,6 +1651,10 @@ def register():
     control_rig.register()
     from . import ik_chain
     ik_chain.register()
+    from . import bone_axes, chain_tools, bone_piston
+    bone_axes.register()
+    chain_tools.register()
+    bone_piston.register()
     register_rig_builder()
 
 
@@ -1656,6 +1665,10 @@ def unregister():
     from . import joint_presets
     from . import control_rig
     from . import ik_chain
+    from . import bone_axes, chain_tools, bone_piston
+    bone_piston.unregister()
+    chain_tools.unregister()
+    bone_axes.unregister()
     ik_chain.unregister()
     control_rig.unregister()
     from . import bone_management

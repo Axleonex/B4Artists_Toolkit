@@ -52,6 +52,11 @@ Tab names select a workspace group. Rigging, Skinning, Review, Avatar Tools and 
 | [Preset Joints](07-mechanisms.md#preset-joints) | Add Joint Constraints → Preset Joints → Apply Preset |
 | [Custom Joints](07-mechanisms.md#custom-joints) | Add Joint Constraints → Custom Joints → Apply Constraints |
 | [Add Rig Handles](07-mechanisms.md#add-rig-handles) | BoneCraft → Rigging → Add Rig Handles → Create Control Bones → Create FK Controls |
+| [Shape Library](07-mechanisms.md#shape-library) | Add Rig Handles → Shape Library |
+| [Bake Rig](07-mechanisms.md#bake-rig) | Add Rig Handles → Bake Rig |
+| [Orient Rig](07-mechanisms.md#orient-rig) | Bone Management → Orient Rig |
+| [Chain Tools](07-mechanisms.md#chain-tools) | Advanced Rigging → Chain Tools |
+| [Piston From Bones](07-mechanisms.md#piston-from-bones) | Mechanisms → Piston From Bones |
 | [Auto Control Rig](07-mechanisms.md#auto-control-rig) | Add Rig Handles → Auto Control Rig → Generate Control Rig |
 | [Custom Shapes](07-mechanisms.md#custom-shapes) | Add Rig Handles → Custom Shapes |
 | [IK/FK Creator](07-mechanisms.md#ikfk-creator) | BoneCraft → Rigging → IK/FK Creator → Create IK/FK |
