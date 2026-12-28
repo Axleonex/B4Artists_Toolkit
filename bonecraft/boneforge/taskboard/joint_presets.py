@@ -1,7 +1,6 @@
 """Single-bone setup tools for existing pose rigs, independent of Mechanisms.
 
-The two pickers choose a template. Options edit a per-bone draft. Only
-Apply/Paste touch locks or constraints. Test reads the last committed values.
+Native locks are immediate. Apply commits limits to the selected pose bones.
 """
 import json
 import math
@@ -31,12 +30,38 @@ FIELDS = ("family", "mechanical", "human", "axis", "armature_axes", "reverse",
           "low", "high", "start", "end", "other", "location", "scale")
 
 
+class _Selected:
+    @classmethod
+    def poll(cls, context):
+        if not _selection(context):
+            cls.poll_message_set(T("Select a pose bone."))
+            return False
+        return True
+
+
+# The two feature modules use the shared selection poll defined above.
+from . import joint_settings as manual
+from . import joint_library as library
+
+
+def kind_of(d):
+    if d["family"] == "Custom":
+        return "Custom"
+    return d["mechanical" if d["family"] == "Mechanical Parts" else "human"]
+
+
 def _kind(s):
+    if s.family == "Custom":
+        return "Custom"
     return s.mechanical if s.family == "Mechanical Parts" else s.human
 
 
 def _defaults(s, context):
     kind = _kind(s)
+    if kind == "Custom":
+        saved = json.loads(s.saved or "{}")
+        manual.load(s, manual.from_template(saved.get("settings")))
+        return
     s.axis, low, high = DEFAULTS[kind]
     s.armature_axes = kind in {"Hinge", "Swivel"}
     s.reverse = False
@@ -61,7 +86,9 @@ def _items(names):
 
 
 class BF_PG_joint(PropertyGroup):
-    family: EnumProperty(items=_items(("Mechanical Parts", "Human Anatomy")), update=_defaults,
+    ranges: PointerProperty(type=manual.BF_PG_joint_ranges)
+    lock_backup: StringProperty(options={'HIDDEN'})
+    family: EnumProperty(items=_items(("Mechanical Parts", "Human Anatomy", "Custom")), update=_defaults,
                          description="Choose the joint family")
     mechanical: EnumProperty(items=_items(MECH), update=_defaults, description="Choose a mechanical joint")
     human: EnumProperty(items=_items(HUMAN), update=_defaults, description="Choose a human joint")
@@ -81,10 +108,16 @@ class BF_PG_joint(PropertyGroup):
 
 
 def _draft(s):
+    if s.family == "Custom":
+        return manual.read(s)
     return {k: getattr(s, k) for k in FIELDS}
 
 
 def _load(s, values):
+    if values["family"] == "Custom":
+        s.family = "Custom"
+        manual.load(s, values)
+        return
     # Set the enums first, before restoring manually edited options.
     for k in FIELDS:
         setattr(s, k, values[k])
@@ -157,6 +190,9 @@ def _build(pb, d, kind, made):
         c.owner_space = 'LOCAL'
         return c
 
+    if kind == "Custom":
+        manual.build(new, pb, d)
+        return
     slide, fixed = kind == "Slider", kind == "Fixed"
     lo, hi = _range(d)
     i, sign, basis = _basis(pb, d) if not (slide or fixed) else (AXES.index(d["axis"]), 1, None)
@@ -207,15 +243,21 @@ def _owned(pb, state):
             yield c
 
 
-def _apply(bones, d):
-    kind = d["mechanical" if d["family"] == "Mechanical Parts" else "human"]
-    lo, hi = _range(d)
-    if kind != "Fixed" and lo >= hi:
-        raise ValueError(T("Minimum must be below maximum."))
+def _apply(bones, d, native=None, label=""):
+    kind = kind_of(d)
+    if kind == "Custom":
+        manual.validate(d)
+    elif kind != "Fixed":
+        lo, hi = _range(d)
+        if lo >= hi:
+            raise ValueError(T("Minimum must be below maximum."))
     for pb in bones:
         previous = json.loads(pb.bc_joint.saved or "{}")
         if len(list(_owned(pb, previous))) != len(previous.get("owned", [])):
             raise ValueError(pb.name + " · " + T("Check renamed or missing constraints before updating."))
+        if kind == "Custom":
+            manual.check_target(pb, d)
+            continue
         if kind == "Slider" and pb.bone.use_connect:
             raise ValueError(pb.name + " · " + T("Slider needs a disconnected bone."))
         if kind not in {"Fixed", "Slider"} and not pb.parent and _basis(pb, d)[2]:
@@ -229,8 +271,11 @@ def _apply(bones, d):
             locks, made = _locks(pb), []
             pending.append((pb, list(_owned(pb, prev)), locks, made, s.saved, _draft(s)))
             _build(pb, d, kind, made)
+            if native is not None:
+                _restore(pb, native)
             _load(s, d)
-            s.saved = json.dumps(dict(kind=kind, settings=d, locks=prev.get("locks", locks),
+            original = prev.get("locks") or (json.loads(s.lock_backup) if s.lock_backup else locks)
+            s.saved = json.dumps(dict(kind=kind, label=label, settings=_draft(s), locks=original,
                                       owned=[(c.name, c.type) for c in made]))
     except Exception:
         for pb, old, locks, made, saved, draft in pending:
@@ -252,15 +297,7 @@ def _remove(pb):
         pb.constraints.remove(c)
     _restore(pb, prev["locks"])
     s.saved = ""
-
-
-class _Selected:
-    @classmethod
-    def poll(cls, context):
-        if not _selection(context):
-            cls.poll_message_set(T("Select a pose bone."))
-            return False
-        return True
+    s.lock_backup = ""
 
 
 class BF_OT_joint_apply(_Selected, Operator):
@@ -309,7 +346,17 @@ class BF_OT_joint_copy(_Selected, Operator):
     bl_description = "Copy the active bone's joint settings, including pending edits"
 
     def execute(self, context):
-        context.window_manager.bc_joint_copy = json.dumps(_draft(context.active_pose_bone.bc_joint))
+        pb = context.active_pose_bone
+        s = pb.bc_joint
+        settings = _draft(s)
+        locks = _locks(pb)
+        if s.family != "Custom" and json.loads(s.saved or "{}").get("settings") != settings:
+            if not s.saved and s.lock_backup:
+                settings = manual.from_template()
+            else:
+                # An unapplied template calculates its own locks on the target.
+                locks = None
+        context.window_manager.bc_joint_copy = json.dumps(dict(settings=settings, locks=locks))
         return {'FINISHED'}
 
 
@@ -330,7 +377,8 @@ class BF_OT_joint_paste(_Selected, Operator):
 
     def execute(self, context):
         try:
-            _apply(_selection(context), json.loads(context.window_manager.bc_joint_copy))
+            clip = json.loads(context.window_manager.bc_joint_copy)
+            _apply(_selection(context), clip.get("settings", clip), clip.get("locks"))
         except (ValueError, RuntimeError) as exc:
             self.report({'ERROR'}, str(exc))
             return {'CANCELLED'}
@@ -341,6 +389,9 @@ class BF_OT_joint_test(_Selected, Operator):
     bl_idname = "boneforge.joint_test"
     bl_label = "Test Joint"
     bl_description = "Preview the active joint without keyframes. Esc restores the starting pose"
+    group: EnumProperty(items=[('auto', "Auto", "First moving axis")] +
+                        [(k, k, k) for k in manual.GROUPS], options=manual.HIDDEN)
+    index: bpy.props.IntProperty(min=0, max=2, options=manual.HIDDEN)
     _timer = None
 
     @classmethod
@@ -351,6 +402,9 @@ class BF_OT_joint_test(_Selected, Operator):
         state = json.loads(s.saved or "{}")
         if not state or state["settings"] != _draft(s):
             cls.poll_message_set(T("Apply changes before testing."))
+            return False
+        if state["kind"] == "Custom" and not manual.moving(state["settings"]):
+            cls.poll_message_set(T("No moving axis"))
             return False
         if state["kind"] == "Fixed":
             cls.poll_message_set(T("Fixed joints have no travel."))
@@ -365,7 +419,15 @@ class BF_OT_joint_test(_Selected, Operator):
         self._state = json.loads(self._bone.bc_joint.saved)
         channel = {"QUATERNION": "rotation_quaternion", "AXIS_ANGLE": "rotation_axis_angle"}.get(
             self._bone.rotation_mode, "rotation_euler")
-        if self._state["kind"] == "Slider":
+        if self._state["kind"] == "Custom":
+            axes = manual.moving(self._state["settings"])
+            selected = (self.group, self.index) if self.group != "auto" else axes[0]
+            if selected not in axes:
+                return {'CANCELLED'}
+            self._state["preview"] = selected
+            if selected[0] != "rotation":
+                channel = selected[0]
+        elif self._state["kind"] == "Slider":
             channel = "location"
         self._before = {channel: tuple(getattr(self._bone, channel))}
         self._time = time.monotonic()
@@ -403,14 +465,22 @@ class BF_OT_joint_test(_Selected, Operator):
 
 def _sample(pb, state, t):
     d = state["settings"]
-    lo, hi = _range(d)
-    # Rest -> low -> high -> rest, with a smooth turn at each stop.
-    stops = [0, lo, hi, 0]
-    i = min(int(t * 3), 2)
-    u = (1 - math.cos(math.pi * (3 * t - i))) / 2
-    value = stops[i] * (1 - u) + stops[i + 1] * u
-    if state["kind"] == "Slider":
-        pb.location[AXES.index(d["axis"])] = value
+    if state["kind"] == "Custom":
+        group, i = state["preview"] if "preview" in state else manual.moving(d)[0]
+        r = d["ranges"]
+        lo, hi = r[group + "_min"][i], r[group + "_max"][i]
+        d = dict(axis=AXES[i], armature_axes=d["armature_axes"])
+    else:
+        group = "location" if state["kind"] == "Slider" else "rotation"
+        lo, hi = _range(d)
+        i = AXES.index(d["axis"])
+    rest = 1 if group == "scale" else 0
+    stops = [rest, lo, hi, rest]
+    step = min(int(t * 3), 2)
+    u = (1 - math.cos(math.pi * (3 * t - step))) / 2
+    value = stops[step] * (1 - u) + stops[step + 1] * u
+    if group != "rotation":
+        getattr(pb, group)[i] = value
         return
     q = Quaternion(_vector(pb, d), value)
     if pb.rotation_mode == 'QUATERNION':
@@ -428,17 +498,19 @@ ACTIONS = (
 
 
 class BF_MT_joint_presets(Menu):
-    bl_label = "Joint Presets"
+    bl_label = "Joint Settings"
     bl_idname = "BF_MT_joint_presets"
 
     def draw(self, context):
         for op, label in ACTIONS:
             self.layout.operator_context = 'INVOKE_DEFAULT'
             self.layout.operator(op.bl_idname, text=T(label))
+        self.layout.menu("BF_MT_joint_locks", text=T("Quick Locks"))
+        self.layout.menu("BF_MT_joint_library", text=T("My Presets"))
 
 
 def _pose_menu(self, context):
-    self.layout.menu(BF_MT_joint_presets.bl_idname, text=T("Joint Presets"))
+    self.layout.menu(BF_MT_joint_presets.bl_idname, text=T("Joint Settings"))
 
 
 class BF_PT_sb_joints(Panel):
@@ -452,7 +524,7 @@ class BF_PT_sb_joints(Panel):
     bl_options = {'DEFAULT_CLOSED'}
 
     def draw_header(self, context):
-        self.layout.label(text=T("Joint Presets"))
+        self.layout.label(text=T("Joint Settings"))
 
     def draw(self, context):
         layout = self.layout
@@ -467,11 +539,12 @@ class BF_PT_sb_joints(Panel):
         draw_wrapped(layout, context, name, icon='BONE_DATA')
         state = json.loads(s.saved or "{}")
         if state:
-            draw_wrapped(layout, context, T("Applied") + " · " + T(state["kind"]), icon='CHECKMARK')
+            draw_wrapped(layout, context, T("Applied") + " · " + (state.get("label") or T(state["kind"])), icon='CHECKMARK')
         layout.prop(s, "family", text="")
-        layout.prop(s, "mechanical" if s.family == "Mechanical Parts" else "human", text="")
+        if s.family != "Custom":
+            layout.prop(s, "mechanical" if s.family == "Mechanical Parts" else "human", text="")
         kind = _kind(s)
-        if kind != 'Fixed':
+        if kind not in {'Fixed', 'Custom'}:
             suffix = T("Armature") if s.armature_axes and kind != "Slider" else T("Local")
             lo, hi = _range(_draft(s))
             span = (f"{lo:.3g} … {hi:.3g}" if kind == "Slider"
@@ -484,27 +557,35 @@ class BF_PT_sb_joints(Panel):
             row.operator(BF_OT_joint_test.bl_idname, text=T("Test"))
         if any(b.bc_joint.saved for b in bones):
             layout.operator(BF_OT_joint_remove.bl_idname, text=T("Remove"))
-        header, body = layout.panel("bonecraft_joint_options", default_closed=True)
-        header.label(text=T("Options"))
-        if not body:
-            return
-        if kind != 'Fixed':
-            if kind != 'Slider':
-                body.prop(s, "armature_axes", text=T("Armature axes"))
-            body.row(align=True).prop(s, "axis", expand=True)
-            body.prop(s, "start" if kind == "Slider" else "low", text=T("Min"))
-            body.prop(s, "end" if kind == "Slider" else "high", text=T("Max"))
-            body.prop(s, "reverse", text=T("Reverse"))
-            if kind != 'Slider':
-                body.prop(s, "other", text=T("Lock other axes"))
-            body.prop(s, "location", text=T("Lock location" if kind != "Slider" else "Lock other axes"))
-            body.prop(s, "scale", text=T("Lock scale"))
-        row = body.row(align=True)
+        manual.draw_locks(layout, bones)
+        if kind == "Custom":
+            manual.draw_ranges(layout, s)
+        elif kind != "Fixed":
+            _draw_options(layout, s, kind)
+        row = layout.row(align=True)
         row.operator(BF_OT_joint_copy.bl_idname, text=T("Copy"))
         row.operator(BF_OT_joint_paste.bl_idname, text=T("Paste"))
+        layout.menu("BF_MT_joint_library", text=T("My Presets"))
 
 
-CLASSES = (BF_PG_joint, *(op for op, _ in ACTIONS), BF_MT_joint_presets, BF_PT_sb_joints)
+def _draw_options(layout, s, kind):
+    header, body = layout.panel("bonecraft_joint_options", default_closed=True)
+    header.label(text=T("Options"))
+    if not body:
+        return
+    if kind != 'Slider':
+        body.prop(s, "armature_axes", text=T("Armature axes"))
+    body.row(align=True).prop(s, "axis", expand=True)
+    body.prop(s, "start" if kind == "Slider" else "low", text=T("Min"))
+    body.prop(s, "end" if kind == "Slider" else "high", text=T("Max"))
+    body.prop(s, "reverse", text=T("Reverse"))
+    if kind != 'Slider':
+        body.prop(s, "other", text=T("Lock other axes"))
+    body.prop(s, "location", text=T("Lock location" if kind != "Slider" else "Lock other axes"))
+    body.prop(s, "scale", text=T("Lock scale"))
+
+
+CLASSES = (*manual.CLASSES, *library.CLASSES, BF_PG_joint, *(op for op, _ in ACTIONS), BF_MT_joint_presets, BF_PT_sb_joints)
 
 
 def register():

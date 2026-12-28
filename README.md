@@ -8,7 +8,7 @@ Anim Assist, Ghost Tool and BoneCraft are independent add-ons for **Bforartists*
 | --- | --- | --- |
 | [**Anim Assist**](#anim-assist) | [12.11.3](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/anim-assist-v12.11.3/b4_anim_assist_v12.11.3.zip) | Edit keyframes, retime animation and sync lip movements to audio. |
 | [**Ghost Tool**](#ghost-tool) | [4.3.3](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/ghost-v4.3.3/b4_ghost_tool_v4.3.3.zip) | Compare poses, trace motion paths and adjust animation arcs in the viewport. |
-| [**BoneCraft**](#bonecraft) | [9.5.0](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.5.0/BoneCraft-BFA-9.5.0.zip) | Rig characters and mechanical parts, transfer animation and prepare rigs for export. |
+| [**BoneCraft**](#bonecraft) | [9.6.0](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.6.0/BoneCraft-BFA-9.6.0.zip) | Rig characters and mechanical parts, transfer animation and prepare rigs for export. |
 
 Click a version number to download the ZIP. In Bforartists, open **Edit → Preferences → Add-ons → Install from Disk** and select the ZIP.
 
@@ -38,7 +38,7 @@ The unpacked, readable source for each tool is in this repository so you can rea
 
 - [`anim_assist/`](anim_assist/) — Anim Assist source (`core/`, `operators/`, `ui/`, `tests/`)
 - [`ghost_tool/`](ghost_tool/) — Ghost Tool source
-- [`bonecraft/boneforge/`](bonecraft/boneforge/) — BoneCraft source includes [mechanical part preparation](bonecraft/docs/manual/en/07-mechanisms.md#prepare-an-imported-mesh) and **Mesh to Bone** in **BoneCraft → Rigging**. Use [Joint Presets](bonecraft/docs/manual/en/07-mechanisms.md#joint-presets) to limit and test existing pose bones.
+- [`bonecraft/boneforge/`](bonecraft/boneforge/) — BoneCraft source includes [mechanical part preparation](bonecraft/docs/manual/en/07-mechanisms.md#prepare-an-imported-mesh) and **Mesh to Bone** in **BoneCraft → Rigging**. Use [Joint Settings](bonecraft/docs/manual/en/07-mechanisms.md#joint-settings) to lock axes, test limits and save joint presets.
 
 ## Documentation
 

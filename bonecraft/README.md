@@ -1,12 +1,12 @@
-# BoneCraft · [Download 9.5.0 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.5.0/BoneCraft-BFA-9.5.0.zip)
+# BoneCraft · [Download 9.6.0 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.6.0/BoneCraft-BFA-9.6.0.zip)
 
 BoneCraft helps you turn a humanoid mesh into a character you can pose and animate in **Bforartists**. If your character already has a rig, you can transfer motion from another character or make a separate skeleton for export.
 
-[Watch the 5-minute walkthrough](docs/tutorials/ikfk-beginner.md#watch-and-practice) · [Release notes](../docs/bonecraft/releases/9.5.0/RELEASE-NOTES.md)
+[Watch the 5-minute walkthrough](docs/tutorials/ikfk-beginner.md#watch-and-practice) · [Release notes](../docs/bonecraft/releases/9.6.0/RELEASE-NOTES.md)
 
 For mechanical rigs, start with [loose-part grouping and origin placement](docs/manual/en/07-mechanisms.md#prepare-an-imported-mesh). Choose **BoneCraft → Rigging → Unlock Object Modes** to alternate between meshes and pose bones in the viewport. With the armature in Pose Mode, select one mesh and Shift-click the target bone. Check both names in **Rigging**, then click **Mesh to Bone**. The part stays in place and follows the bone without weights. Choose **Lock Object Modes** to restore the selection restriction.
 
-Open [**Rigging → Joint Presets**](docs/manual/en/07-mechanisms.md#joint-presets) in Pose Mode to apply and test mechanical or human motion limits. **Bone Management** groups roles, tags, the bone list, inspection and collections.
+Open [**Rigging → Joint Settings**](docs/manual/en/07-mechanisms.md#joint-settings) in Pose Mode to set native locks, test individual axes and save your own presets. **Bone Management** groups roles, tags, the bone list, inspection and collections.
 
 ## What it does
 
