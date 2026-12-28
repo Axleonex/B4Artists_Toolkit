@@ -2,9 +2,9 @@
 
 [← Contents](index.md)
 
-## Joint Settings
+## Add Joint Constraints
 
-In **Pose Mode**, select one or more bones. Open **BoneCraft → Rigging → Joint Settings**. The name above the switch identifies the active bone. The count beside it indicates additional selected bones on that armature.
+In **Pose Mode**, select one or more bones. Open **BoneCraft → Rigging → Add Joint Constraints**. The name above the switch identifies the active bone. The count beside it indicates additional selected bones on that armature.
 
 Choose **Preset Joints** for a ready-made joint or **Custom Joints** to build constraints. Switching sections leaves the rig alone. **Applied** identifies the current setup. **Modified** marks edits to the joint draft. Both sections share a collapsed **Transform Locks** panel at the bottom.
 
@@ -48,16 +48,38 @@ Expand this shared section below **My Presets** for optional controls over manua
 
 ## Add Rig Handles
 
-In **Pose Mode**, select one or more unanimated bones on one editable armature. Open **BoneCraft → Rigging → Add Rig Handles** below Joint Settings. The **Pose → Add Rig Handles** menu provides the same actions.
+In **Pose Mode**, select one or more unanimated bones on one editable armature. Open **BoneCraft → Rigging → Add Rig Handles** below Add Joint Constraints. The **Pose → Add Rig Handles** menu provides the same actions.
 
 1. Choose **Create FK Controls**. Each selected bone gets a non-deforming control named `CTRL-…`. The new handles are selected. Existing pairs are skipped. Each handle follows the original joint’s parent, so rotating the shoulder carries the wrist and claw along.
 2. Turn on **In Front** to see the armature through the mesh. **Solo FK Controls** solos the BoneCraft FK collection. Other soloed collections also stay visible. Turn solo off to see the original bones again.
 3. Rotate a handle in the viewport. The original bone copies the handle’s local transform before evaluating its existing constraints. A handle can pass the joint limit while the part stops at the limit. The original mesh parenting and bone rest transforms stay in place.
-4. Use **Select Driven Bones** to return to Joint Settings. This exits FK solo. Choose **Select Controls** to pose again. The Pose tool shelf also offers **Switch FK Selection**. Native padlocks are copied at creation. Later lock edits apply only to the bone you edit.
+4. Use **Select Driven Bones** to return to Add Joint Constraints. This exits FK solo. Choose **Select Controls** to pose again. The Pose tool shelf also offers **Switch FK Selection**. Native padlocks are copied at creation. Later lock edits apply only to the bone you edit.
 5. **Change Shape** sets Ring, Box, Diamond or Globe for all selected pairs. Expand **Active Control** for the active handle alone. Pick a mesh in **Shape**, adjust **Size**, move the drawing with **Offset**, or orient it with **Rotation**. These fields leave the joint pivot alone. Set line width and the normal, selected and active colors for readability.
 6. **Remove FK Controls** transfers the current local pose back to the original bones, removes the selected links and deletes their handles. Animation, attached payloads, extra constraints or modified links can block removal. Use Undo for an immediate reversal.
 
-Create controls before adding animation or IK. Use an armature with its own data. This workflow adds forward kinematics. It does not build an IK target or an IK/FK switch.
+Create handles before adding animation or IK. Use an armature with its own data. If you want an IK target and a viewport switch, continue to **IK/FK Creator**.
+
+### Custom Shapes
+
+Open **Add Rig Handles ? Custom Shapes** while a BoneCraft FK handle or its driven bone is selected.
+
+- **Edit Shape Copy** starts from the active handle. Try **Change Shape ? Ring**, then **Edit Shape Copy**. Bforartists enters mesh Edit Mode with a private outline at the joint. Move vertices or extrude edges to draw a tab or arrow. Choose **Finish Shape** in the same panel or the Mesh menu to return to Pose Mode. Keep at least one edge. If you left Edit Mode, select the editable mesh and use **Object ? Finish Shape**.
+- **Use Mesh Shape** takes a mesh from the **Mesh** picker. To draw a new shape, create a mesh circle in Object Mode, edit the outline and name the object. Select the armature, return to Pose Mode and select one or more handles. Pick that mesh and click **Use Mesh Shape**. BoneCraft centers and scales a wire copy of its base geometry. The original stays in the scene. Hide it separately if needed. Apply modifiers to a duplicate first if you want their evaluated shape.
+- **Copy Active Shape** shares a drawing. Select the destination handles first and the source handle last. The individual sizes, offsets, rotations, colors and pivots stay intact. **Edit Shape Copy** keeps subsequent edits independent.
+- For a live reference to an object, use **Active Control ? Shape**. Use **Size**, **Offset** and **Rotation** to place the drawing. The object origin matters for a live reference.
+
+## IK/FK Creator
+
+In Pose Mode, open **BoneCraft ? Rigging ? IK/FK Creator**. This creator works on hand-built chains. The Rig Builder tools for generated rigs remain separate.
+
+1. Pick two or more consecutive bones on one editable armature. Select a single path with no gaps in the parenting hierarchy. A disconnected child can still be part of the path. Leave out fixed joints, existing IK, animation and branches. Turn off collection solo first.
+2. You can select the original bones or their existing FK handles. If you want rings for FK, create them in **Add Rig Handles** first. Otherwise the bones themselves are the FK inputs.
+3. Click **Create IK/FK**. The switch starts at FK. The green globe sits at the tail of the last selected bone. A free two-bone chain also gets a diamond pole to steer the bend. For a mechanical arm, include the elbow axle and stop at the forearm for a wrist target. Include the wrist for a target at its tip.
+4. Move the square along the labeled track or click **FK** or **IK** for either endpoint. At IK, move the green globe. At FK, rotate the handles or bones. Use **Select Switch**, **Select Target**, **Select Pole** when available or **Select FK** to reach overlapping controls.
+5. The endpoint buttons recall their respective poses. To match an FK pose, click **Match Target to FK** before switching to IK. This aligns the tip and any pole. An underdetermined chain may bend differently. **Match FK to IK** at full IK transfers rotations and switches to FK. Key the switch?s local X location and control transforms yourself as needed.
+6. **Remove IK/FK** returns to FK and removes this setup?s helpers, links and drivers. Use **Match FK to IK** first to keep an IK pose. Animation or other uses of helper bones can block removal. To remove the FK handles too, use **Add Rig Handles ? Remove FK Controls**. To remove joint limits, use **Add Joint Constraints**.
+
+The solver uses hidden copies and blends local rotations before the original joint limits. Its initial axis locks and supported local angular ranges come from the originals at creation. If you change those settings, rebuild the IK chain before animation to refresh the solver. Reach and joint limits can keep the tip short of the target. This tool does not bake existing animation.
 
 ## What Mechanisms does
 

@@ -219,7 +219,7 @@ class BF_OT_create_fk(_TranslatedTip, Operator):
         for pb in _selection(context):
             if pb.name in pairs:
                 continue
-            if (pb.get(_TAG) or _animated(pb) or any(c.type in {'IK', 'SPLINE_IK'}
+            if (pb.get(_TAG) or pb.get("_bc_chain") or _animated(pb) or any(c.type in {'IK', 'SPLINE_IK'}
                     or c.name.startswith(_LINK) for c in pb.constraints)):
                 self.report({'WARNING'}, pb.name + " · " + T("Choose an unanimated bone without IK or FK links."))
                 return {'CANCELLED'}
@@ -299,6 +299,186 @@ class BF_OT_control_shape(_HasControls, Operator):
         return {'FINISHED'}
 
 
+def _wire_copy(mesh, normalize):
+    verts = [v.co.copy() for v in mesh.vertices]
+    if not verts or not mesh.edges:
+        raise ValueError(T("Choose a mesh with edges."))
+    if normalize:
+        from mathutils import Vector
+        lo = Vector([min(v[i] for v in verts) for i in range(3)])
+        hi = Vector([max(v[i] for v in verts) for i in range(3)])
+        center = (lo + hi) / 2
+        size = max(hi - lo)
+        if size < 1e-8:
+            raise ValueError(T("Choose a mesh with edges."))
+        verts = [(v - center) * (2 / size) for v in verts]
+    data = bpy.data.meshes.new("WGT-BC-" + mesh.name)
+    data.from_pydata(verts, [e.vertices[:] for e in mesh.edges], [])
+    data.update()
+    return bpy.data.objects.new(data.name, data)
+
+
+class BF_OT_custom_shape(_HasControls, Operator):
+    bl_idname = "boneforge.custom_shape"
+    bl_label = "Use Mesh Shape"
+    bl_description = "Center and fit a wire copy of this mesh to the selected handles"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        if not super().poll(context):
+            return False
+        src = context.window_manager.bc_handle_mesh
+        if not src or src.type != 'MESH' or not src.data.edges:
+            cls.poll_message_set(T("Choose a mesh with edges."))
+            return False
+        return True
+
+    def execute(self, context):
+        src = context.window_manager.bc_handle_mesh
+        try:
+            obj = _wire_copy(src.data, True)
+        except ValueError as exc:
+            self.report({'WARNING'}, str(exc))
+            return {'CANCELLED'}
+        for _, ctrl, _ in _selected_pairs(context):
+            ctrl.custom_shape = obj
+        return {'FINISHED'}
+
+
+class BF_OT_share_shape(_HasControls, Operator):
+    bl_idname = "boneforge.share_shape"
+    bl_label = "Copy Active Shape"
+    bl_description = "Give selected handles the active handle's shape and keep each pivot and size"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        if not super().poll(context):
+            return False
+        pair = _pairs(context.object).get(context.active_pose_bone.name)
+        if not pair or not pair[1].custom_shape or len(_selected_pairs(context)) < 2:
+            cls.poll_message_set(T("Select at least two handles."))
+            return False
+        return True
+
+    def execute(self, context):
+        source = _pairs(context.object)[context.active_pose_bone.name][1].custom_shape
+        for _, ctrl, _ in _selected_pairs(context):
+            ctrl.custom_shape = source
+        return {'FINISHED'}
+
+
+_EDITING = "_bc_editing_shape"
+
+
+class BF_OT_edit_handle_shape(_HasControls, Operator):
+    bl_idname = "boneforge.edit_handle_shape"
+    bl_label = "Edit Shape Copy"
+    bl_description = "Edit a private copy of the active handle in place, then use Finish Shape"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        if not super().poll(context):
+            return False
+        pair = _pairs(context.object).get(context.active_pose_bone.name)
+        obj = pair[1].custom_shape if pair else None
+        if not obj or obj.type != 'MESH' or not obj.data.edges or obj.get(_EDITING):
+            cls.poll_message_set(T("Choose a mesh with edges."))
+            return False
+        return True
+
+    def execute(self, context):
+        from mathutils import Matrix, Vector
+        arm = context.object
+        ctrl = _pairs(arm)[context.active_pose_bone.name][1]
+        old = ctrl.custom_shape
+        obj = _wire_copy(old.data, False)
+        obj[_EDITING] = True
+        obj.hide_render = True
+        size = ctrl.bone.length if ctrl.use_custom_shape_bone_size else 1
+        offset = Vector(ctrl.custom_shape_translation) * size
+        scale = Vector(ctrl.custom_shape_scale_xyz) * size
+        obj.matrix_world = (arm.matrix_world @ (ctrl.custom_shape_transform or ctrl).matrix @
+                            Matrix.LocRotScale(offset, ctrl.custom_shape_rotation_euler, scale))
+        context.scene.collection.objects.link(obj)
+        try:
+            ctrl.custom_shape = obj
+            bpy.ops.object.mode_set(mode='OBJECT')
+            bpy.ops.object.select_all(action='DESELECT')
+            context.view_layer.objects.active = obj
+            obj.select_set(True)
+            bpy.ops.object.mode_set(mode='EDIT')
+            bpy.ops.mesh.select_all(action='SELECT')
+        except Exception:
+            ctrl.custom_shape = old
+            bpy.data.objects.remove(obj, do_unlink=True)
+            context.view_layer.objects.active = arm
+            arm.select_set(True)
+            bpy.ops.object.mode_set(mode='POSE')
+            raise
+        return {'FINISHED'}
+
+
+def _shape_owner(context):
+    obj = context.active_object
+    if not obj or not obj.get(_EDITING) or context.mode not in {'EDIT_MESH', 'OBJECT'}:
+        return None
+    for arm in context.view_layer.objects:
+        if arm.type == 'ARMATURE' and arm.is_editable and arm.visible_get():
+            for pb in arm.pose.bones:
+                if pb.custom_shape == obj and pb.get(_TAG):
+                    return pb
+    return None
+
+
+class BF_OT_finish_shape(_TranslatedTip, Operator):
+    bl_idname = "boneforge.finish_shape"
+    bl_label = "Finish Shape"
+    bl_description = "Keep the drawing on the handle and return to Pose Mode"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        if not _shape_owner(context):
+            cls.poll_message_set(T("Select the editable handle mesh."))
+            return False
+        return True
+
+    def execute(self, context):
+        ctrl = _shape_owner(context)
+        arm, obj = ctrl.id_data, context.object
+        if context.mode == 'EDIT_MESH':
+            obj.update_from_editmode()
+        if not obj.data.edges:
+            self.report({'WARNING'}, T("Choose a mesh with edges."))
+            return {'CANCELLED'}
+        if context.mode == 'EDIT_MESH':
+            bpy.ops.object.mode_set(mode='OBJECT')
+        bpy.ops.object.select_all(action='DESELECT')
+        context.view_layer.objects.active = arm
+        arm.select_set(True)
+        bpy.ops.object.mode_set(mode='POSE')
+        _select(arm, [ctrl.name])
+        del obj[_EDITING]
+        if obj.name in context.scene.collection.objects:
+            context.scene.collection.objects.unlink(obj)
+        return {'FINISHED'}
+
+
+def _finish_menu(self, context):
+    if _shape_owner(context):
+        self.layout.operator("boneforge.finish_shape", text=T("Finish Shape"))
+
+
+def _shape_options(layout, context):
+    layout.prop(context.window_manager, "bc_handle_mesh", text=T("Mesh"))
+    layout.operator("boneforge.custom_shape", text=T("Use Mesh Shape"))
+    layout.operator("boneforge.edit_handle_shape", text=T("Edit Shape Copy"))
+    layout.operator("boneforge.share_shape", text=T("Copy Active Shape"))
+
+
 def _in_use(arm, ctrl, link):
     if ctrl.children or ctrl.constraints or _animated(ctrl) or ctrl.bone.use_deform:
         return True
@@ -375,6 +555,7 @@ class BF_MT_control_rig(Menu):
 
     def draw(self, context):
         _actions(self.layout)
+        _shape_options(self.layout, context)
 
 
 def _menu(self, context):
@@ -396,6 +577,9 @@ class BF_PT_sb_control_rig(Panel):
 
     def draw(self, context):
         layout = self.layout
+        if _shape_owner(context):
+            layout.operator("boneforge.finish_shape", text=T("Finish Shape"), icon='CHECKMARK')
+            return
         bones = _selection(context)
         if not bones or not _editable(context):
             if context.mode == 'POSE' and context.active_object:
@@ -417,6 +601,10 @@ class BF_PT_sb_control_rig(Panel):
         label = "Select Driven Bones" if active and active[1] == bones[0] else "Select Controls"
         layout.operator(BF_OT_switch_fk.bl_idname, text=T(label), icon='ARROW_LEFTRIGHT')
         layout.operator_menu_enum(BF_OT_control_shape.bl_idname, "shape", text=T("Change Shape"))
+        header, body = layout.panel("bonecraft_custom_shapes", default_closed=True)
+        header.label(text=T("Custom Shapes"))
+        if body:
+            _shape_options(body, context)
         layout.operator(BF_OT_remove_fk.bl_idname, text=T("Remove FK Controls"), icon='X')
         if not arm.data.show_bone_custom_shapes:
             layout.prop(arm.data, "show_bone_custom_shapes")
@@ -444,12 +632,18 @@ class BF_PT_sb_control_rig(Panel):
                     body.prop(ctrl.color.custom, prop)
 
 
-_CLASSES = (BF_OT_create_fk, BF_OT_switch_fk, BF_OT_control_shape, BF_OT_remove_fk, BF_MT_control_rig, BF_PT_sb_control_rig)
+_CLASSES = (BF_OT_custom_shape, BF_OT_share_shape, BF_OT_edit_handle_shape,
+            BF_OT_finish_shape, BF_OT_create_fk, BF_OT_switch_fk, BF_OT_control_shape, BF_OT_remove_fk, BF_MT_control_rig, BF_PT_sb_control_rig)
 
 
 def register():
     for cls in _CLASSES:
         bpy.utils.register_class(cls)
+    bpy.types.WindowManager.bc_handle_mesh = bpy.props.PointerProperty(
+        type=bpy.types.Object, name="Mesh", options={'SKIP_SAVE'},
+        description=T("Choose a mesh with edges."), poll=lambda _, obj: obj.type == 'MESH')
+    bpy.types.VIEW3D_MT_edit_mesh.append(_finish_menu)
+    bpy.types.VIEW3D_MT_object.append(_finish_menu)
     bpy.types.VIEW3D_MT_pose.append(_menu)
     from boneforge.core.access import BC_PT_shelf_pose
     BC_PT_shelf_pose.append(_shelf)
@@ -459,5 +653,8 @@ def unregister():
     from boneforge.core.access import BC_PT_shelf_pose
     BC_PT_shelf_pose.remove(_shelf)
     bpy.types.VIEW3D_MT_pose.remove(_menu)
+    bpy.types.VIEW3D_MT_edit_mesh.remove(_finish_menu)
+    bpy.types.VIEW3D_MT_object.remove(_finish_menu)
+    del bpy.types.WindowManager.bc_handle_mesh
     for cls in reversed(_CLASSES):
         bpy.utils.unregister_class(cls)

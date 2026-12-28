@@ -721,7 +721,7 @@ def _has_presets(bones):
 
 
 class BF_MT_joint_presets(Menu):
-    bl_label = "Joint Settings"
+    bl_label = "Add Joint Constraints"
     bl_idname = "BF_MT_joint_presets"
 
     def draw(self, context):
@@ -746,7 +746,7 @@ class BF_MT_joint_presets(Menu):
 
 
 def _pose_menu(self, context):
-    self.layout.menu(BF_MT_joint_presets.bl_idname, text=T("Joint Settings"))
+    self.layout.menu(BF_MT_joint_presets.bl_idname, text=T("Add Joint Constraints"))
 
 
 class BF_PT_sb_joints(Panel):
@@ -760,7 +760,7 @@ class BF_PT_sb_joints(Panel):
     bl_options = {'DEFAULT_CLOSED'}
 
     def draw_header(self, context):
-        self.layout.label(text=T("Joint Settings"))
+        self.layout.label(text=T("Add Joint Constraints"))
 
     def draw(self, context):
         layout = self.layout

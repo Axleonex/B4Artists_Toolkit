@@ -590,7 +590,7 @@ class BF_PT_sb_management(Panel):
     bl_region_type = _REGION
     bl_category = _CAT
     bl_parent_id = "BF_PT_sb_setup"
-    bl_order = 2
+    bl_order = 3
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw_header(self, context):
@@ -1644,6 +1644,8 @@ def register():
     bone_management.register()
     from . import control_rig
     control_rig.register()
+    from . import ik_chain
+    ik_chain.register()
     register_rig_builder()
 
 
@@ -1653,6 +1655,8 @@ def unregister():
     unregister_rig_builder()
     from . import joint_presets
     from . import control_rig
+    from . import ik_chain
+    ik_chain.unregister()
     control_rig.unregister()
     from . import bone_management
     bone_management.unregister()
