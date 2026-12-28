@@ -1609,6 +1609,8 @@ def register():
         bpy.utils.register_class(cls)
     from . import joint_presets
     joint_presets.register()
+    from . import control_rig
+    control_rig.register()
     register_rig_builder()
 
 
@@ -1617,6 +1619,8 @@ def unregister():
     bpy.utils.unregister_class(BF_OT_mesh_to_bone)
     unregister_rig_builder()
     from . import joint_presets
+    from . import control_rig
+    control_rig.unregister()
     joint_presets.unregister()
     for cls in reversed(_CLASSES):
         try:
