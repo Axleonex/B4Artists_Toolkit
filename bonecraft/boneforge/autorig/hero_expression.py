@@ -216,6 +216,7 @@ class BF_PT_HeroExpression(bpy.types.Panel):
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "BoneCraft"
+    bl_parent_id = "BF_PT_sb_skin"
     bl_options = {"DEFAULT_CLOSED"}
 
     @classmethod

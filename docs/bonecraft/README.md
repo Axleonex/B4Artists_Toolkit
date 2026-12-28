@@ -1,10 +1,10 @@
-# BoneCraft · [Download 9.4.2 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.2/BoneCraft-BFA-9.4.2.zip)
+# BoneCraft · [Download 9.5.0 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.5.0/BoneCraft-BFA-9.5.0.zip)
 
 BoneCraft rigs a humanoid character so you can animate it with Anim Assist,
 and Ghost Tool. It is optional: the animation tools work on any
 rig, and BoneCraft does not need them.
 
-- [Release notes](releases/9.4.2/RELEASE-NOTES.md) and [rig preparation guide](../../bonecraft/docs/rig-preparation.md)
+- [Release notes](releases/9.5.0/RELEASE-NOTES.md) and [rig preparation guide](../../bonecraft/docs/rig-preparation.md)
 - **Requires:** Bforartists (it refuses to run on standard Blender)
 
 ## BoneCraft and BoneForge
@@ -45,7 +45,7 @@ not both).
    disabling the add-on. The individual viewport tab switches remain separate.
 
 
-For the manual's interface map, moved-tool paths and visibility settings, see the [manual: Getting Started](../../bonecraft/docs/manual/en/01-start.md#where-things-are). Bone Merge is under BoneCraft → Setup Rigging; Delta Mush and Proximity Wrap are under Skin; Viseme Library / Lip Sync is under CATS → Avatar Tools; VRChat viseme mapping and face tracking are under CATS → VRChat Tools → Facial.
+For the manual's interface map, moved-tool paths and visibility settings, see the [manual: Getting Started](../../bonecraft/docs/manual/en/01-start.md#where-things-are). Bone Merge is under BoneCraft → Rigging; Delta Mush and Proximity Wrap are under Skinning; Viseme Library / Lip Sync is under CATS → Avatar Tools; VRChat viseme mapping and face tracking are under CATS → VRChat Tools → Facial.
 
 ## Rig a character
 

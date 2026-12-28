@@ -37,18 +37,24 @@ BoneForge 9.0.0 and later target standard Blender. BoneCraft is the separate Bfo
 
 ## Where things are
 
-Tab names select a workspace group. Setup Rigging, Skin, Review, Avatar Tools and Facial are expandable sections inside those tabs, not separate tabs. The paths below use the English UI labels; translated labels depend on the Language preference.
+Tab names select a workspace group. Rigging, Skinning, Review, Avatar Tools and Facial are expandable sections inside those tabs, not separate tabs. The paths below use the English UI labels; translated labels depend on the Language preference.
 
 | Tab | Default location | Sections |
 | --- | --- | --- |
 | Rig Builder | Left Tool Shelf (T) | Auto-Rig Wizard, Quick Rig - premade armatures, Mannequin |
-| BoneCraft | Left Tool Shelf (T) | Overview, Setup Rigging, Skin, Mechanisms, Review |
+| BoneCraft | Left Tool Shelf (T) | Overview, Rigging, Skinning, Mechanisms, Review |
 | CATS | Right sidebar (N) | CATS, Avatar Tools, VRChat Tools, Import / Export |
 
 | Tool | Open this path |
 | --- | --- |
-| Bone Merge | BoneCraft → Setup Rigging → Bone Merge |
-| Delta Mush / Proximity Wrap | BoneCraft → Skin → Delta Mush / Proximity Wrap |
+| Mesh to Bone / Unlock Object Modes | BoneCraft → Rigging |
+| [Joint Presets](07-mechanisms.md#joint-presets) | BoneCraft → Rigging → Joint Presets |
+| Roles, Bone List, Bone Inspector, Collections | BoneCraft → Rigging → Bone Management |
+| Space Switch, Spline IK, Ribbon, Chain Dynamics, Set Driven Key | BoneCraft → Rigging → Advanced Rigging |
+| Rig Readme | BoneCraft → Overview → Rig Notes |
+| Hero Expression | BoneCraft → Skinning |
+| Bone Merge | BoneCraft → Rigging → Bone Merge |
+| Delta Mush / Proximity Wrap | BoneCraft → Skinning → Delta Mush / Proximity Wrap |
 | Viseme Library / Lip Sync | CATS → Avatar Tools → Viseme Library → Lip Sync |
 | VRChat Viseme Mapping / Face Tracking | CATS → VRChat Tools → Facial |
 | Humanoid / Hair | CATS → Avatar Tools → Set Up Humanoid Bones / Add Hair Physics |

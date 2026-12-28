@@ -155,6 +155,7 @@ class BONEFORGE_PT_p2c_sdk_author(Panel):
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "BoneCraft"
+    bl_parent_id = "BF_PT_sb_advanced"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw_header(self, context):

@@ -182,7 +182,7 @@ Select a pose and click **Apply**.
 
 ### Step 1 — Open Bone Merge
 
-In the **BoneCraft → Setup Rigging** tab, expand the **Bone Merge** section. It works in three stages; each opens when the one before it is done.
+In the **BoneCraft → Rigging** tab, expand the **Bone Merge** section. It works in three stages; each opens when the one before it is done.
 
 ---
 

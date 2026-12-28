@@ -1,10 +1,12 @@
-# BoneCraft · [Download 9.4.2 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.2/BoneCraft-BFA-9.4.2.zip)
+# BoneCraft · [Download 9.5.0 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.5.0/BoneCraft-BFA-9.5.0.zip)
 
 BoneCraft helps you turn a humanoid mesh into a character you can pose and animate in **Bforartists**. If your character already has a rig, you can transfer motion from another character or make a separate skeleton for export.
 
-[Watch the 5-minute walkthrough](docs/tutorials/ikfk-beginner.md#watch-and-practice) · [Release notes](../docs/bonecraft/releases/9.4.2/RELEASE-NOTES.md)
+[Watch the 5-minute walkthrough](docs/tutorials/ikfk-beginner.md#watch-and-practice) · [Release notes](../docs/bonecraft/releases/9.5.0/RELEASE-NOTES.md)
 
-For mechanical rigs, start with [loose-part grouping and origin placement](docs/manual/en/07-mechanisms.md#prepare-an-imported-mesh). Choose **BoneCraft → Overview → Unlock Object Modes** to alternate between meshes and pose bones in the viewport. With the armature in Pose Mode, select one mesh and Shift-click the target bone. Check both names in **Overview**, then click **Mesh to Bone**. The part stays in place and follows the bone without weights. Choose **Lock Object Modes** to restore the selection restriction.
+For mechanical rigs, start with [loose-part grouping and origin placement](docs/manual/en/07-mechanisms.md#prepare-an-imported-mesh). Choose **BoneCraft → Rigging → Unlock Object Modes** to alternate between meshes and pose bones in the viewport. With the armature in Pose Mode, select one mesh and Shift-click the target bone. Check both names in **Rigging**, then click **Mesh to Bone**. The part stays in place and follows the bone without weights. Choose **Lock Object Modes** to restore the selection restriction.
+
+Open [**Rigging → Joint Presets**](docs/manual/en/07-mechanisms.md#joint-presets) in Pose Mode to apply and test mechanical or human motion limits. **Bone Management** groups roles, tags, the bone list, inspection and collections.
 
 ## What it does
 
@@ -25,7 +27,7 @@ For mechanical rigs, start with [loose-part grouping and origin placement](docs/
 
 1. In Bforartists, open **Edit → Preferences → Add-ons → Install from Disk**.
 2. Select the downloaded ZIP and enable **BoneCraft**.
-3. Press **T** in the 3D Viewport to open the left Tool Shelf. Start with **Rig Builder** for a new rig or **BoneCraft → Setup Rigging → Retarget → Rig Preparation** for an existing one.
+3. Press **T** in the 3D Viewport to open the left Tool Shelf. Start with **Rig Builder** for a new rig or **BoneCraft → Rigging → Retarget → Rig Preparation** for an existing one.
 
 Updating from an older version? Save your work, disable and remove the old add-on, then restart Bforartists before installing the new ZIP.
 

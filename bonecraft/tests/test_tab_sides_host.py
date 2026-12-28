@@ -12,6 +12,9 @@ import bpy
 import boneforge
 from mech_draw_stubs import Rec
 
+RIG_BUILDER = {"BF_PT_rb_setup_Shelf", "BF_PT_sb_quick_rig_Shelf", "BF_PT_sb_wizard_Shelf",
+               "BF_PT_rb_mannequin_Shelf", "BF_PT_rig_revision"}
+
 GATED = {"cats": "CATS_PT_main", "boneforge": "BF_PT_sb_setup", "rig_builder": "BF_PT_rb_setup_Shelf"}
 
 
@@ -72,7 +75,7 @@ def run():
 
         # Defaults after register: BoneCraft (Mechanisms included) and Rig Builder left, CATS right.
         assert len(ts.panels_of("BoneCraft")) > 10 and len(ts.panels_of("CATS")) > 10
-        assert len(ts.panels_of("Rig Builder")) == 4
+        assert {c.bl_idname for c in ts.panels_of("Rig Builder")} == RIG_BUILDER
         assert _regions(ts, "BoneCraft") == {"TOOLS"}, _regions(ts, "BoneCraft")
         assert _regions(ts, "Rig Builder") == {"TOOLS"}, _regions(ts, "Rig Builder")
         assert _regions(ts, "CATS") == {"UI"}, _regions(ts, "CATS")
@@ -92,6 +95,10 @@ def run():
             assert _regions(ts, cat) == {ts.region_for(other)}, (key, _regions(ts, cat))
             assert len(ts.panels_of(cat)) == count, (key, "no panel lost on the way")
             _children_follow(ts, cat)
+            if cat == "BoneCraft":
+                for name in ("BF_PT_sb_joints", "BF_PT_sb_management"):
+                    panel = getattr(bpy.types, name)
+                    assert panel.bl_parent_id == "BF_PT_sb_setup" and panel.bl_region_type == ts.region_for(other)
             gate = getattr(bpy.types, GATED[key])
             assert gate.poll(_Ctx(True)) and not gate.poll(_Ctx(False)), (key, "the show switch still works there")
             assert ts.place(key, other) == 0, (key, "already there")
@@ -110,7 +117,7 @@ def run():
         assert _regions(ts, "Rig Builder") == {"TOOLS"}, "a setting that is not there reads as its default"
         assert ts.place("cats", context=_side_ctx(side_cats="RIGHT")) == len(copies_cats)
         assert _regions(ts, "CATS") == {"UI"}
-        assert ts.place("rig_builder", context=_side_ctx(side_rig_builder="RIGHT")) == 4
+        assert ts.place("rig_builder", context=_side_ctx(side_rig_builder="RIGHT")) == len(RIG_BUILDER)
         assert _regions(ts, "Rig Builder") == {"UI"}, _regions(ts, "Rig Builder")
         ts.place_all()
         assert _regions(ts, "BoneCraft") == {"TOOLS"}
@@ -227,12 +234,15 @@ def run():
         try:
             sidebar.unregister_rig_builder()
             sidebar.register_rig_builder()
-            assert _regions(ts, "Rig Builder") == {"UI"}, "registered on the right before any move"
+            # Rig Revisions is independently registered by autorig, not a Scene copy.
+            expected = {name: ("UI" if name.endswith("_Shelf") else "TOOLS") for name in RIG_BUILDER}
+            assert {c.bl_idname: c.bl_region_type for c in ts.panels_of("Rig Builder")} == expected
         finally:
             ts.side_of = real_side
             sidebar.unregister_rig_builder()
             sidebar.register_rig_builder()
-        assert _regions(ts, "Rig Builder") == {"TOOLS"} and len(ts.panels_of("Rig Builder")) == 4
+        assert _regions(ts, "Rig Builder") == {"TOOLS"}
+        assert {c.bl_idname for c in ts.panels_of("Rig Builder")} == RIG_BUILDER
 
         # Preferences: each side setting defaults as the owner chose and sits next to its show switch.
         notes = prefs_mod.BoneForgePreferences.__annotations__

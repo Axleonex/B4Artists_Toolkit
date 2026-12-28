@@ -27,7 +27,7 @@ These tools help you manage the visual side of working with armatures — which 
 - **Show All Collections** and **Hide All Collections** (open and closed eye icons above the list) — everything at once
 - Sections — group several collections under a collapsible header
 
-**Where to find it:** BoneCraft tab → Review → Collections
+**Where to find it:** BoneCraft tab → Rigging → Bone Management → Collections
 
 ---
 
@@ -46,7 +46,7 @@ These tools help you manage the visual side of working with armatures — which 
 
 **Default bookmarks:** FK Arms, IK Body, Face Only, Full Rig
 
-**Where to find it:** BoneCraft tab → Review → Collections → Visibility Bookmarks
+**Where to find it:** BoneCraft tab → Rigging → Bone Management → Collections → Visibility Bookmarks
 
 ---
 
@@ -123,7 +123,7 @@ For an illustrated hands-on comparison, follow [Test weights and use IK/FK](06-r
 - **Enable Rigify** is in Quick Rig; expand its Troubleshooting fold for **Generate Control Rig (active metarig)** (see [Rig Builder](06-rig-builder.md))
 - Rigify Properties — the rig's IK/FK, stretch, parent-space and head/neck follow sliders
 
-**Where to find it:** BoneCraft tab → Setup Rigging → Rigify Tools (and the Rigify Properties section)
+**Where to find it:** BoneCraft tab → Rigging → Rigify Tools (and the Rigify Properties section)
 
 ---
 
@@ -137,7 +137,7 @@ For an illustrated hands-on comparison, follow [Test weights and use IK/FK](06-r
 - **Preview** and **Stop Preview** — try the result
 - **Apply** — bakes the clip onto your rig
 
-**Where to find it:** BoneCraft tab → Setup Rigging → Retarget
+**Where to find it:** BoneCraft tab → Rigging → Retarget
 
 ---
 
@@ -153,7 +153,7 @@ For an illustrated hands-on comparison, follow [Test weights and use IK/FK](06-r
 
 Edit starts from the corrective's current values. Change its angle and falloff in Adjust Last Operation after clicking it.
 
-**Where to find it:** BoneCraft tab → Skin → Correctives (the mesh needs a basis shape key)
+**Where to find it:** BoneCraft tab → Skinning → Correctives (the mesh needs a basis shape key)
 
 ---
 
@@ -184,7 +184,7 @@ These tools control how your mesh deforms when bones move. Weights tell each par
 
 **Key controls:** choose the target mesh and armature, then Body or Clothing mode. Body calculates weights from the existing rig; Clothing transfers them from a correctly weighted source mesh. Set the method, blend and smoothing, the maximum number of bone influences per vertex, a minimum weight, and whether to keep a backup, then run **Automatic Bone Weight Recalculation**. These settings are above the button. The CATS shortcut, **Smart Automatic Weights**, opens a dialog for the target mesh, armature and mode, plus the source mesh in Clothing mode.
 
-**Where to find it:** BoneCraft tab → Skin → Weight Tools
+**Where to find it:** BoneCraft tab → Skinning → Weight Tools
 
 ---
 
@@ -216,7 +216,7 @@ Click a mirror button first, then set the axis, direction, topology mode and sea
 - **Normalize** in Adjust Last Operation — keeps the weights summing to 1.0
 - **Transfer Weights** — runs it; the result shows mean and maximum distance, and **Select Problem Vertices** selects vertices that matched badly
 
-**Where to find it:** BoneCraft tab, in Weight Paint mode → Weight Transfer (also under Skin → Weight Tools)
+**Where to find it:** BoneCraft tab, in Weight Paint mode → Weight Transfer (also under Skinning → Weight Tools)
 
 ---
 
@@ -234,7 +234,7 @@ Click a mirror button first, then set the axis, direction, topology mode and sea
 
 **What it does:** Sets the active group's weight on the selected vertices in one click: **Flood to 0.0**, **Flood to 1.0**, or **Flood to Custom**. After Flood to Custom, set **Value** and **Normalize** in Adjust Last Operation. The Weights menu and shelf call the fixed-value buttons Flood to Zero and Flood to One.
 
-**Where to find it:** BoneCraft tab → Skin → Weight Tools; also Weights → BoneCraft and Tool Shelf → Weights → BoneCraft
+**Where to find it:** BoneCraft tab → Skinning → Weight Tools; also Weights → BoneCraft and Tool Shelf → Weights → BoneCraft
 
 ---
 
@@ -242,7 +242,7 @@ Click a mirror button first, then set the axis, direction, topology mode and sea
 
 **What it does:** Sorts the rig's bones into deform bones (they move the mesh) and control bones (the animator moves them), tags deform bones, renames them to a deform naming, and exports a deform-only skeleton.
 
-**Where to find it:** BoneCraft tab, in Pose Mode → Deform vs Control
+**Where to find it:** BoneCraft tab, in Pose Mode → Rigging → Bone Management → Bone List
 
 ---
 
@@ -252,7 +252,7 @@ Click a mirror button first, then set the axis, direction, topology mode and sea
 
 **How to use:** Click **Add Delta Mush** to add the modifier and bind it to the rest shape. Immediately afterwards, set **Iterations**, **Smooth Strength**, **Pin Borders** and **Only Smooth Deform** in Adjust Last Operation. Once the modifier exists, the panel shows **Rebind** and **Remove**, with a Settings fold containing the modifier's iterations, smoothing strength and border pinning controls.
 
-**Where to find it:** BoneCraft → Skin → Delta Mush (Object Mode; Mesh)
+**Where to find it:** BoneCraft → Skinning → Delta Mush (Object Mode; Mesh)
 
 ---
 
@@ -262,7 +262,7 @@ Click a mirror button first, then set the axis, direction, topology mode and sea
 
 **How to use:** select the target mesh, choose a different **Driver Mesh**, then click **Bind Proximity Wrap**. Keep the driver's armature in its rest pose when binding. The Options fold below the button lists **Falloff Type** and **Max Distance**; in 9.1.2 these values are stored with the setup but do not change its Surface Deform binding. Once bound, the panel shows **Rebind** and **Unbind**. Unbind disables the modifier in the viewport and render; it does not remove it.
 
-**Where to find it:** BoneCraft → Skin → Proximity Wrap (Object Mode; Mesh)
+**Where to find it:** BoneCraft → Skinning → Proximity Wrap (Object Mode; Mesh)
 
 ---
 
@@ -280,7 +280,7 @@ These tools appear in the BoneCraft tab in Pose Mode.
 - **Add Space** and **Remove Space** (X icon under Manage Spaces) — the spaces a bone can follow (World, Origin or another bone)
 - One button per space, named after it; the current space is marked ●. Click another space's button to switch the bone to it
 
-**Where to find it:** BoneCraft tab, in Pose Mode → Space Switch
+**Where to find it:** BoneCraft tab, in Pose Mode → Rigging → Advanced Rigging → Space Switch
 
 ---
 
@@ -290,7 +290,7 @@ These tools appear in the BoneCraft tab in Pose Mode.
 
 **How to use:** Make the starting bone active, then click **Generate Spline IK**. Set **Chain Length**, **Curve Resolution**, **Stretch** and **Volume Preservation** in Adjust Last Operation. **Remove Spline IK** removes the setup.
 
-**Where to find it:** BoneCraft tab, in Pose Mode → Spline IK
+**Where to find it:** BoneCraft tab, in Pose Mode → Rigging → Advanced Rigging → Spline IK
 
 ---
 
@@ -300,7 +300,7 @@ These tools appear in the BoneCraft tab in Pose Mode.
 
 **How to use:** select the bone chain and click **Add Chain Dynamics**. Set **Stiffness**, **Damping**, **Mass** and **Gravity Scale** in Adjust Last Operation. The panel also lists the parameters in a Settings fold below the action. Once dynamics exist, it shows **Bake** and **Remove**. Collision uses a simplified sphere shape, so concave surfaces may not collide correctly.
 
-**Where to find it:** BoneCraft tab, in Pose Mode → Chain Dynamics
+**Where to find it:** BoneCraft tab, in Pose Mode → Rigging → Advanced Rigging → Chain Dynamics
 
 ---
 
@@ -310,7 +310,7 @@ These tools appear in the BoneCraft tab in Pose Mode.
 
 **How to use:** Select the bone chain and click **Generate Ribbon**, then set **Control Bones** and **Ribbon Width** in Adjust Last Operation. **Remove Ribbon** removes the setup.
 
-**Where to find it:** BoneCraft tab, in Pose Mode → Ribbon
+**Where to find it:** BoneCraft tab, in Pose Mode → Rigging → Advanced Rigging → Ribbon
 
 ---
 
@@ -337,7 +337,7 @@ These tools appear in the BoneCraft tab in Pose Mode.
 - **Set Value** and **Record Point** — record a point on the curve
 - **Create SDK** — builds the driver
 
-**Where to find it:** BoneCraft tab, in Pose Mode → Set Driven Key
+**Where to find it:** BoneCraft tab, in Pose Mode → Rigging → Advanced Rigging → Set Driven Key
 
 ---
 
@@ -361,6 +361,6 @@ The Task Board (BoneCraft tab → Overview → Task Board) shows a validator tas
 
 **Key controls:** **Add Note**, and **Remove** on each note. Rig Readme shows the rig's notes as a read-only page.
 
-**Where to find it:** BoneCraft tab → Overview → Rig Notes, and Review → Rig Readme
+**Where to find it:** BoneCraft tab → Overview → Rig Notes → Rig Readme
 
 Next: [Rig Builder](06-rig-builder.md)

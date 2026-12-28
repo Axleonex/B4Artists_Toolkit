@@ -399,7 +399,7 @@ Rotate the selected FK control about global **Y**, approximately `−45°` for t
 
 #### C5. Recalculate the mannequin weights
 
-If the pose test above fails, switch to **Object Mode**, select the mesh, and open **BoneCraft → Skin → Weight Tools → Automatic Bone Weight Recalculation**. Set Mesh to Reweight to the mannequin and Existing Armature to **generated armature**. Choose **Body**, `Body Method: Bone Heat`, `New Weight Strength: 1.00`, `Smooth Passes: 0`, `Max Bones per Vertex: 0`, and `Minimum Weight: 0.001`. Keep **Keep Weight Backup** on, then run **Automatic Bone Weight Recalculation**. This repaired the segmented preview in the tested release.
+If the pose test above fails, switch to **Object Mode**, select the mesh, and open **BoneCraft → Skinning → Weight Tools → Automatic Bone Weight Recalculation**. Set Mesh to Reweight to the mannequin and Existing Armature to **generated armature**. Choose **Body**, `Body Method: Bone Heat`, `New Weight Strength: 1.00`, `Smooth Passes: 0`, `Max Bones per Vertex: 0`, and `Minimum Weight: 0.001`. Keep **Keep Weight Backup** on, then run **Automatic Bone Weight Recalculation**. This repaired the segmented preview in the tested release.
 
 ![C5: Recalculate the mannequin weights](../images/rig-builder/en/b23-recalculate-weights.png)
 
@@ -477,6 +477,6 @@ Moving animation from one skeleton to another is covered in [Rig Tools: Retarget
 - **Run Merge Preview** — reports what the merge would do, without changing anything
 - **Merge Armatures** — backs up both armatures and merges them
 
-**Where to find it:** BoneCraft → Setup Rigging → Bone Merge
+**Where to find it:** BoneCraft → Rigging → Bone Merge
 
 Next: [Mechanisms](07-mechanisms.md)

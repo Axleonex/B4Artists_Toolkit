@@ -470,6 +470,7 @@ class BF_PT_mech(Panel):
     bl_region_type = _REGION
     bl_category = _CAT
     bl_order = 30
+    bl_options = {"DEFAULT_CLOSED"}
 
     def draw_header(self, context):
         self.layout.label(text=T("Mechanisms"))      # no icon: in the 132 px shelf an icon left no room for the title

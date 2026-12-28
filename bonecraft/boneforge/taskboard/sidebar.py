@@ -1,72 +1,7 @@
-"""BoneCraft — Sidebar tab consolidation (v6.1.1 UX revision).
-
-4 tabs in the BoneCraft category. Rig Builder is not in the sidebar: it lives
-in Properties > Scene tab (see RB_CLASSES and autorig/rb_placement.py):
-
-  [Setup Rigging]  (order=10)
-                   Retarget, Rigify Tools
-
-  [Skin]           (order=20)
-                   Weight Tools, Correctives
-
-  [VRChat]         (order=35, bl_category=CATS — moved to CATS tab)
-                   Cluster A — VRChat Setup:   A-Naming Extras,
-                                               A-Set Up Humanoid Bones
-                   Cluster B — Body & Physics: B-Add Hair Physics,
-                                               B-Attach Clothing,
-                                               B-Viseme Library
-
-  [Import/Export]  (order=50, bl_category=CATS — moved to CATS tab,
-                   registered by io_hub/panel.py)
-                   Format bridges (VRM, MMD), Unity/VRChat export, Unreal FBX
-
-  [Review]         (order=40)   (bl_idname=BF_PT_sb_animate — kept for child links)
-                   Collections, Pose Library, Graph Tools,
-                   Rig Validator, Rig Readme, Bone Inspector
-
-Project strip: Overview (order=-1000) — avatar name + Task Board + Rig Notes.
-Task Board and Bone Inspector are registered by panel.py / bone_inspector.py.
-
-REGISTRATION ORDER: sidebar.py registers before panel.py / bone_inspector.py
-so parent idnames exist when those modules register their children.
-
-Hierarchy (all bl_space_type=VIEW_3D, bl_region_type=UI, bl_category=BoneCraft)
----------------------------------------------------------------------------
-BF_PT_sb_overview      "Overview"    order=-1000   (project strip)
-    BONEFORGE_PT_taskboard          <- panel.py
-    BONEFORGE_PT_taskboard_no_arm   <- panel.py
-    BF_PT_sb_rig_notes   "Rig Notes"
-
-BF_PT_sb_setup         "Setup Rigging"  order=10
-    BF_PT_sb_retarget    "Retarget"
-    BF_PT_sb_rigify      "Rigify Tools"
-
-BF_PT_rb_setup         "Setup Rigging"  order=0   (bl_category=Rig Builder)
-    BF_PT_sb_quick_rig   "Quick Rig"
-    BF_PT_sb_wizard      "Auto-Rig Wizard"
-    BF_PT_rb_mannequin   "Mannequin"
-
-BF_PT_sb_skin          "Skin"        order=20
-    BF_PT_sb_weights     "Weight Tools"
-    BF_PT_sb_correctives "Correctives"
-
-BF_PT_sb_vrchat        "VRChat"      order=35
-    BF_PT_sb_vrc_humanoid  "Set Up Humanoid Bones" order=2  (cluster A)
-    BF_PT_sb_vrc_hair      "Add Hair Physics"      order=4  (cluster B)
-    BONEFORGE_PT_p2c_viseme_library "Viseme Library" order=6 (advanced_rigging/viseme.py)
-
-BF_PT_sb_animate       "Review"      order=40   (bl_idname kept for child links)
-    BF_PT_sb_collections  "Collections"
-    BF_PT_sb_pose_lib     "Pose Library"
-    BF_PT_sb_graph        "Graph Tools"
-    BF_PT_sb_rig_validator "Rig Validator"
-    BF_PT_sb_rig_readme    "Rig Readme"
-    BONEFORGE_PT_bone_inspector     <- bone_inspector.py
-    BONEFORGE_PT_control_layer      <- advanced_rigging/control_layer.py
-    BONEFORGE_PT_picker             <- control_ui/picker.py
-
-BF_PT_sb_io            "Import / Export"  order=50  (bl_category=CATS) <- io_hub/panel.py
-    BONEFORGE_PT_profile_export     <- io_hub/profile_export.py
+"""BoneCraft sidebar. Overview and Rigging open first, followed by Skinning,
+Mechanisms and Review. Register each parent before its children, including
+the optional weights module and the Properties mirrors. Rig Builder and
+CATS keep their own tabs.
 """
 
 import bpy
@@ -185,9 +120,9 @@ def _build_confession_bone_map(arm_obj) -> dict:
 
 
 def _get_confession_bone_map(arm_obj) -> dict:
-    """Return cached bone map, rebuilding when bone count changes."""
+    """Return cached bone map, rebuilding after a rename or a change in bone count."""
     key = arm_obj.name
-    fingerprint = len(arm_obj.data.bones)
+    fingerprint = tuple(b.name for b in arm_obj.data.bones)
     cached = _confession_cache.get(key)
     if cached is None or cached["fingerprint"] != fingerprint:
         bone_map = _build_confession_bone_map(arm_obj)
@@ -499,15 +434,6 @@ class BF_PT_sb_overview(Panel):
         return True
 
     def draw(self, context):
-        locked = context.tool_settings.lock_object_mode
-        button = self.layout.operator(
-            "wm.context_toggle",
-            text=T("Unlock Object Modes") if locked else T("Lock Object Modes"),
-            icon='UNLOCKED' if locked else 'LOCKED',
-        )
-        button.data_path = "tool_settings.lock_object_mode"
-        _draw_mesh_to_bone(self.layout, context)
-
         if not (_avatar_armature(context) is not None):
             from boneforge.core import needs
             from boneforge.mechanisms import part_prep
@@ -520,7 +446,13 @@ class BF_PT_sb_overview(Panel):
         if arm is None:
             return
         from boneforge.core.helpers import draw_wrapped
-        draw_wrapped(self.layout, context, arm.name, icon='ARMATURE_DATA')     # the active avatar, whole name
+        draw_wrapped(self.layout, context, arm.name, icon='ARMATURE_DATA')
+        from .panel import get_health_score, _score_icon
+        score, label = get_health_score(arm)
+        row = self.layout.row(align=True)
+        row.label(text=f"{score} {label}", icon=_score_icon(score))
+        row.operator("boneforge.open_health_check", text="", icon="VIEWZOOM")
+        row.operator("boneforge.taskboard_refresh", text="", icon="FILE_REFRESH")
 
 
 class BF_PT_sb_rig_notes(Panel):
@@ -597,7 +529,7 @@ class BF_PT_sb_setup(Panel):
     bl_order       = 10
 
     def draw_header(self, context):
-        self.layout.label(text=T("Setup Rigging"))
+        self.layout.label(text=T("Rigging"))
 
     @classmethod
     def poll(cls, context):
@@ -610,16 +542,81 @@ class BF_PT_sb_setup(Panel):
         return True
 
     def draw(self, context):
-        obj = context.active_object
-        if obj is None or obj.type != 'ARMATURE':
-            from boneforge.core.helpers import draw_wrapped
-            draw_wrapped(self.layout, context, T("Select an armature to see Retarget and Rigify Tools."), icon='INFO')
+        locked = context.tool_settings.lock_object_mode
+        button = self.layout.operator(
+            "wm.context_toggle",
+            text=T("Unlock Object Modes") if locked else T("Lock Object Modes"),
+            icon='UNLOCKED' if locked else 'LOCKED',
+        )
+        button.data_path = "tool_settings.lock_object_mode"
+        _draw_mesh_to_bone(self.layout, context)
+        if context.mode == 'POSE':
             return
+
         _draw_explainer(
             self.layout, context,
             T("Tools for rigs you already have."),
             T("Use Rig Builder to create a new rig."),
         )
+
+
+class BF_PT_sb_advanced(Panel):
+    bl_label = " "
+    bl_idname = "BF_PT_sb_advanced"
+    bl_space_type = _SPACE
+    bl_region_type = _REGION
+    bl_category = _CAT
+    bl_parent_id = "BF_PT_sb_setup"
+    bl_order = 10
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw_header(self, context):
+        self.layout.label(text=T("Advanced Rigging"))
+
+    @classmethod
+    def poll(cls, context):
+        return hasattr(bpy.types, "BONEFORGE_PT_p2c_space_switch")
+
+    def draw(self, context):
+        if context.mode != 'POSE':
+            self.layout.label(text=T("Select a pose bone."), icon='INFO')
+
+
+class BF_PT_sb_management(Panel):
+    """One home for roles, deform tags, collections and inspection."""
+    bl_label = " "
+    bl_idname = "BF_PT_sb_management"
+    bl_space_type = _SPACE
+    bl_region_type = _REGION
+    bl_category = _CAT
+    bl_parent_id = "BF_PT_sb_setup"
+    bl_order = 2
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw_header(self, context):
+        self.layout.label(text=T("Bone Management"))
+
+    def draw(self, context):
+        from boneforge.core.helpers import draw_wrapped
+        arm = context.active_object
+        if not arm or arm.type != 'ARMATURE':
+            draw_wrapped(self.layout, context, T("Select an armature to use this."), icon='INFO')
+            return
+        from boneforge.weights.deform_control import BONEFORGE_PT_p2b_deform_control as roles
+        deform, control = roles._split_bones(arm.data)
+        self.layout.label(text=T("Deform {d} · Control {c}").format(d=len(deform), c=len(control)))
+        pb = context.active_pose_bone
+        if pb:
+            role = "DEF" if pb.bone in deform else "CTL"
+            draw_wrapped(self.layout, context, f"{pb.name} · {T(role)}", icon='BONE_DATA')
+        _draw_confession_layer(self.layout, context)
+        if not pb:
+            draw_wrapped(self.layout, context, T("Select a pose bone."), icon='INFO')
+        if context.mode == 'POSE' and roles.is_registered:
+            col = self.layout.column(align=True)
+            col.operator("boneforge.tag_deform_bones", icon='TAG')
+            col.operator("boneforge.remap_deform_names", icon='SETTINGS')
+            col.operator("boneforge.export_deform_only", icon='EXPORT')
 
 
 class BF_PT_sb_quick_rig(Panel):
@@ -881,6 +878,7 @@ class BF_PT_sb_retarget(Panel):
     bl_region_type = _REGION
     bl_category    = _CAT
     bl_parent_id   = "BF_PT_sb_setup"
+    bl_order       = 4
     bl_options     = {'DEFAULT_CLOSED'}
 
     def draw_header(self, context):
@@ -914,6 +912,7 @@ class BF_PT_sb_rigify(Panel):
     bl_region_type = _REGION
     bl_category    = _CAT
     bl_parent_id   = "BF_PT_sb_setup"
+    bl_order       = 3
     bl_options     = {'DEFAULT_CLOSED'}
 
     def draw_header(self, context):
@@ -951,9 +950,10 @@ class BF_PT_sb_skin(Panel):
     bl_region_type = _REGION
     bl_category    = _CAT
     bl_order       = 20
+    bl_options     = {"DEFAULT_CLOSED"}
 
     def draw_header(self, context):
-        self.layout.label(text=T("Skin"))
+        self.layout.label(text=T("Skinning"))
 
     @classmethod
     def poll(cls, context):
@@ -1015,7 +1015,6 @@ class BF_PT_sb_weights(Panel):
             ("boneforge.weights.weight_transfer", "BONEFORGE_PT_p2b_weight_transfer"),
             ("boneforge.weights.weight_mirror",   "BONEFORGE_PT_p2b_weight_mirror"),
             ("boneforge.weights.weight_table",    "BONEFORGE_PT_p2b_weight_table"),
-            ("boneforge.weights.deform_control",  "BONEFORGE_PT_p2b_deform_control"),
         ):
             layout.separator(factor=0.3)
             _delegate_draw(self, context, module_path, class_name)
@@ -1290,19 +1289,14 @@ class BF_PT_cats_vrc_tools(Panel):
 # =============================================================
 
 class BF_PT_sb_animate(Panel):
-    """BoneCraft -> Review hub: animate, inspect, validate.
-
-    Merges the former Animate and Inspect tabs. bl_idname preserved
-    as BF_PT_sb_animate so Collections, Pose Library, Graph Tools,
-    and Bone Inspector (registered by bone_inspector.py) keep their
-    bl_parent_id links without modification.
-    """
+    """Review poses, graphs and rig validation."""
     bl_label       = " "
     bl_idname      = "BF_PT_sb_animate"
     bl_space_type  = _SPACE
     bl_region_type = _REGION
     bl_category    = _CAT
     bl_order       = 40
+    bl_options     = {"DEFAULT_CLOSED"}
 
     def draw_header(self, context):
         self.layout.label(text=T("Review"))
@@ -1339,7 +1333,7 @@ class BF_PT_sb_collections(Panel):
     bl_space_type  = _SPACE
     bl_region_type = _REGION
     bl_category    = _CAT
-    bl_parent_id   = "BF_PT_sb_animate"
+    bl_parent_id   = "BF_PT_sb_management"
     bl_options     = {'DEFAULT_CLOSED'}
 
     def draw_header(self, context):
@@ -1457,13 +1451,13 @@ class BF_PT_sb_rig_validator(Panel):
 
 
 class BF_PT_sb_rig_readme(Panel):
-    """Rig Readme — per-armature documentation — advanced_rigging. Child of Review."""
+    """Rig Readme — per-armature documentation — advanced_rigging. Child of Rig Notes."""
     bl_label       = " "
     bl_idname      = "BF_PT_sb_rig_readme"
     bl_space_type  = _SPACE
     bl_region_type = _REGION
     bl_category    = _CAT
-    bl_parent_id   = "BF_PT_sb_animate"
+    bl_parent_id   = "BF_PT_sb_rig_notes"
     bl_options     = {'DEFAULT_CLOSED'}
 
     def draw_header(self, context):
@@ -1487,38 +1481,6 @@ class BF_PT_sb_rig_readme(Panel):
                        "BONEFORGE_PT_p2c_rig_readme")
 
 
-class BF_PT_sb_bone_counsel(Panel):
-    """Bone Role Counsel — Confession Layer (H6 + A1).
-
-    Shows one plain-language sentence about the selected bone's
-    jurisdiction (controller, DEF, MCH/ORG, unknown) so animators
-    always know whether they are touching the right bone.
-
-    When no bone is selected shows an armature summary (idle frame)
-    so the panel is never blank.
-    """
-    bl_label       = "Bone Role"
-    bl_idname      = "BF_PT_sb_bone_counsel"
-    bl_space_type  = _SPACE
-    bl_region_type = _REGION
-    bl_category    = _CAT
-    bl_parent_id   = "BF_PT_sb_animate"
-
-    @classmethod
-    def poll(cls, context):
-        obj = context.active_object
-        if obj is None or obj.type != "ARMATURE":
-            return False
-        try:
-            from boneforge.autorig.quick_human import _is_generated_rigify_control_rig
-            return _is_generated_rigify_control_rig(obj)
-        except ImportError:
-            return False
-
-    def draw(self, context):
-        _draw_confession_layer(self.layout, context)
-
-
 # =============================================================
 # Registration
 # NOTE: every parent panel MUST precede its children.
@@ -1532,6 +1494,8 @@ _CLASSES = (
     BF_PT_sb_rig_notes,
     # Setup Rigging hub — parent before children
     BF_PT_sb_setup,
+    BF_PT_sb_management,
+    BF_PT_sb_advanced,
     BF_PT_sb_retarget,
     BF_PT_sb_rigify,
     # Skin hub — parent before children
@@ -1550,7 +1514,7 @@ _CLASSES = (
     BF_PT_sb_graph,
     BF_PT_sb_rig_validator,
     BF_PT_sb_rig_readme,
-    BF_PT_sb_bone_counsel,  # Confession Layer — bone role guidance (v8.2.1)
+
 )
 
 # Rig Builder panels register separately, in Properties > Scene tab only
@@ -1633,12 +1597,18 @@ def unregister_rig_builder():
 
 def register():
     from boneforge.core import needs                  # the Select button of every 'needs X' note
+    # These nested sections have the same armature requirement as Review.
+    # Preserve the selection hints when their children move to a new parent.
+    for panel in (BF_PT_sb_management, BF_PT_sb_advanced):
+        needs.GATES[panel.bl_idname] = needs.GATES["BF_PT_sb_animate"]
     bpy.utils.register_class(BF_OT_mesh_to_bone)
     bpy.types.VIEW3D_MT_pose.append(_mesh_to_bone_menu)
     for cls in needs.classes:
         bpy.utils.register_class(cls)
     for cls in _CLASSES:
         bpy.utils.register_class(cls)
+    from . import joint_presets
+    joint_presets.register()
     register_rig_builder()
 
 
@@ -1646,12 +1616,16 @@ def unregister():
     bpy.types.VIEW3D_MT_pose.remove(_mesh_to_bone_menu)
     bpy.utils.unregister_class(BF_OT_mesh_to_bone)
     unregister_rig_builder()
+    from . import joint_presets
+    joint_presets.unregister()
     for cls in reversed(_CLASSES):
         try:
             bpy.utils.unregister_class(cls)
         except RuntimeError:
             pass
     from boneforge.core import needs
+    for panel in (BF_PT_sb_management, BF_PT_sb_advanced):
+        needs.GATES.pop(panel.bl_idname, None)
     for cls in reversed(needs.classes):
         try:
             bpy.utils.unregister_class(cls)

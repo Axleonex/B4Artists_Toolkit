@@ -2,6 +2,19 @@
 
 [← Contents](index.md)
 
+## Joint Presets
+
+Use **BoneCraft → Rigging → Joint Presets** when the bones already exist. **Mechanisms** builds linked parts and sequences. Joint Presets works directly on ordinary pose bones.
+
+1. In Pose Mode, select the bone at the pivot. Check the name. A number beside it counts additional selected bones on that armature.
+2. Pick **Mechanical Parts** (Hinge, Swivel, Slider, Fixed) or **Human Anatomy** (Elbow, Knee, Wrist, Finger). These ranges are starting points. Wrist leaves the other rotation axes free.
+3. Click **Apply**. It uses the active bone’s settings for the selection. Existing parenting, mesh weights and bone roll stay intact. Limits are measured from rest, so an existing pose outside the new range may move.
+4. Click **Test** to sweep the active joint and return to the starting pose without adding keys. Press **Esc** to return early. Fixed holds the rest transform and has no sweep.
+5. Expand **Options** to adjust the axis, limits, direction and locks. Click **Update** after editing. **Copy** takes the current settings and **Paste** applies them to the selection.
+6. **Remove** clears the preset constraints on the selected bones and restores their previous locks. Leave generated constraint names intact so BoneCraft can identify them.
+
+**Armature axes** uses the armature’s rest axes and follows the parent as it moves. For example, choose Hinge and Y for an elbow that bends in the armature’s XZ plane. On an angled child, BoneCraft can add four rotation conversions around the limit. The constraint stack restricts the result even when individual rotation channels appear unlocked. Switch off Armature axes for bone-local motion or for an angled root without a parent. Slider needs a disconnected bone and uses its local axes.
+
 ## What Mechanisms does
 
 Mechanisms turns hard-surface parts into a working mechanical rig: hinges,
@@ -30,7 +43,7 @@ Words used in the panels and in this page:
 
 - **BoneCraft tab → Mechanisms** in the 3D Viewport. The BoneCraft tab is on
   the left Tool Shelf (press **T**) unless you moved it to the right sidebar
-  (**N**) in Preferences. It sits between Skin and Review. It shows when a mesh
+  (**N**) in Preferences. It sits between Skinning and Review. It shows when a mesh
   is active (to start a rig) or when an armature with mechanisms is active; otherwise
   it explains what to select.
 - **Properties editor → Scene tab → Mechanisms**, right after Rig Builder. It is

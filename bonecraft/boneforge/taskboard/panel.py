@@ -198,6 +198,7 @@ class BONEFORGE_PT_taskboard(Panel):
     bl_region_type = "UI"
     bl_category    = "BoneCraft"
     bl_parent_id   = "BF_PT_sb_overview"
+    bl_options     = {"DEFAULT_CLOSED"}
     bl_order       = 1                     # Overview: Task Board first, then Rig Notes
 
     def draw_header(self, context):
@@ -219,21 +220,6 @@ class BONEFORGE_PT_taskboard(Panel):
         if arm_obj is None:
             draw_wrapped(layout, context, T("No avatar armature found."), icon="INFO")
             return
-
-        # ── Health bar ────────────────────────────────────────
-        score, label = get_health_score(arm_obj)
-        health_box = layout.box()
-        health_row = health_box.row(align=True)
-        health_row.label(text="", icon=_score_icon(score))      # the score itself goes on the wrapped line
-        health_row.operator(
-            "boneforge.open_health_check",
-            text="", icon="VIEWZOOM",
-        )
-        health_row.operator(
-            "boneforge.taskboard_refresh",
-            text="", icon="FILE_REFRESH",
-        )
-        draw_wrapped(health_box, context, f"{score} {label}  ·  {arm_obj.name}", inset=_BOX)
 
         tasks = get_tasks(arm_obj)
 
@@ -294,6 +280,7 @@ class BONEFORGE_PT_taskboard_no_arm(Panel):
     bl_region_type = "UI"
     bl_category    = "BoneCraft"
     bl_parent_id   = "BF_PT_sb_overview"
+    bl_options     = {"DEFAULT_CLOSED"}
 
     def draw_header(self, context):
         self.layout.label(text=T("Task Board"))

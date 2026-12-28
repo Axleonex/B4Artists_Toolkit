@@ -187,7 +187,7 @@ class BONEFORGE_PT_bone_inspector(Panel):
     bl_space_type  = "VIEW_3D"
     bl_region_type = "UI"
     bl_category    = "BoneCraft"
-    bl_parent_id   = "BF_PT_sb_animate"
+    bl_parent_id   = "BF_PT_sb_management"
     bl_options     = {'DEFAULT_CLOSED'}
 
     def draw_header(self, context):

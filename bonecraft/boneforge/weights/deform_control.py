@@ -323,9 +323,12 @@ class BONEFORGE_PT_p2b_deform_control(Panel):
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
     bl_category = "BoneCraft"
+    bl_parent_id = "BF_PT_sb_management"
+    bl_options = {"DEFAULT_CLOSED"}
+    bl_order = -5
 
     def draw_header(self, context):
-        self.layout.label(text=T("Deform vs Control"))
+        self.layout.label(text=T("Bone List"))
 
     @classmethod
     def poll(cls, context):
@@ -337,19 +340,13 @@ class BONEFORGE_PT_p2b_deform_control(Panel):
         layout = self.layout
         armature = context.active_object.data
 
-        # Tag and remap buttons
-        row = layout.row(align=True)
-        row.operator("boneforge.tag_deform_bones", icon='TAG')
-        row.operator("boneforge.remap_deform_names", icon='SETTINGS')
-
-        layout.separator()
-
-        deform_bones, control_bones = self._split_bones(armature)
+        roles = BONEFORGE_PT_p2b_deform_control
+        deform_bones, control_bones = roles._split_bones(armature)
 
         layout.label(
             text=f"Deform Bones ({len(deform_bones)}):",
         )
-        self._draw_bone_section(
+        roles._draw_bone_section(
             layout,
             bones=deform_bones,
             empty_text=T("No deform bones tagged yet"),
@@ -361,19 +358,15 @@ class BONEFORGE_PT_p2b_deform_control(Panel):
         layout.label(
             text=f"Control Bones ({len(control_bones)}):",
         )
-        self._draw_bone_section(
+        roles._draw_bone_section(
             layout,
             bones=control_bones,
             empty_text=T("No control bones detected"),
             tag_text=T("CTL"),
         )
 
-        layout.separator()
-
-        # Export button
-        layout.operator("boneforge.export_deform_only", icon='EXPORT')
-
-    def _split_bones(self, armature):
+    @staticmethod
+    def _split_bones(armature):
         """Split bones into deform and control groups without mutating Blender data.
 
         v3.7.2: previous version checked only the BoneCraft custom property
@@ -403,7 +396,8 @@ class BONEFORGE_PT_p2b_deform_control(Panel):
                 control_bones.append(bone)
         return deform_bones, control_bones
 
-    def _draw_bone_section(self, layout, bones, empty_text, tag_text):
+    @staticmethod
+    def _draw_bone_section(layout, bones, empty_text, tag_text):
         """Draw a read-only bone list that is safe inside Blender 5.1 panel draw."""
         box = layout.box()
         column = box.column(align=True)
