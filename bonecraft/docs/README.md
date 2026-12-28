@@ -1,8 +1,6 @@
-# BoneCraft documentation
+# BoneCraft documentation · [Download 9.4.1 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.1/BoneCraft-BFA-9.4.1.zip)
 
-**Current release is BoneCraft 9.4.1.**
-
-[Install ZIP](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.1/BoneCraft-BFA-9.4.1.zip) | [Release notes](../../docs/bonecraft/releases/9.4.1/RELEASE-NOTES.md) | [Rig preparation guide](rig-preparation.md) | [Export naming guide](export-bone-naming.md)
+[Release notes](../../docs/bonecraft/releases/9.4.1/RELEASE-NOTES.md) | [Rig preparation guide](rig-preparation.md) | [Export naming guide](export-bone-naming.md)
 
 Open **BoneCraft > Setup Rigging > Retarget > Rig Preparation** for bone mapping, rest-pose preview and deform copies. Manual review dates and screenshot labels below record the versions used for those materials.
 

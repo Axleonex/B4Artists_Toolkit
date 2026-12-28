@@ -1,11 +1,9 @@
-# BoneCraft — optional rigging add-on
+# BoneCraft · [Download 9.4.1 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.1/BoneCraft-BFA-9.4.1.zip)
 
 BoneCraft rigs a humanoid character so you can animate it with Anim Assist,
 and Ghost Tool. It is optional: the animation tools work on any
 rig, and BoneCraft does not need them.
 
-- Current version **9.4.1**
-- [Install BoneCraft-BFA-9.4.1.zip](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.1/BoneCraft-BFA-9.4.1.zip)
 - [Release notes](releases/9.4.1/RELEASE-NOTES.md) and [rig preparation guide](../../bonecraft/docs/rig-preparation.md)
 - **Requires:** Bforartists (it refuses to run on standard Blender)
 

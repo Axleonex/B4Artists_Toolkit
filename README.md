@@ -1,4 +1,6 @@
-# B4Artists Toolkit
+# B4Artists Toolkit · [Download BoneCraft 9.4.1][bonecraft-zip]
+
+[bonecraft-zip]: https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.1/BoneCraft-BFA-9.4.1.zip
 
 Two animation add-ons for **Bforartists** (the Blender fork), plus an optional rigging add-on, BoneCraft. All of them are **Bforartists-exclusive** — they do not run on standard Blender.
 
@@ -22,7 +24,7 @@ Install add-on ZIPs directly in your existing Bforartists installation.
 |---|---|
 | Anim Assist 12.11.3 | [b4_anim_assist_v12.11.3.zip](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/anim-assist-v12.11.3/b4_anim_assist_v12.11.3.zip) |
 | Ghost Tool 4.3.3 | [b4_ghost_tool_v4.3.3.zip](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/ghost-v4.3.3/b4_ghost_tool_v4.3.3.zip) |
-| BoneCraft 9.4.1 | [BoneCraft-BFA-9.4.1.zip](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.1/BoneCraft-BFA-9.4.1.zip) |
+| BoneCraft 9.4.1 | [BoneCraft-BFA-9.4.1.zip][bonecraft-zip] |
 
 [Release notes and previous versions](https://github.com/Axleonex/B4Artists_Toolkit/releases)
 
@@ -32,7 +34,7 @@ The unpacked, readable source for each tool is in this repository so you can rea
 
 - [`anim_assist/`](anim_assist/) — Anim Assist source (`core/`, `operators/`, `ui/`, `tests/`)
 - [`ghost_tool/`](ghost_tool/) — Ghost Tool source
-- [`bonecraft/boneforge/`](bonecraft/boneforge/) — BoneCraft 9.4.1 source includes [mechanical part preparation](bonecraft/docs/manual/en/07-mechanisms.md#prepare-an-imported-mesh) and **Unlock Object Modes** in **BoneCraft → Overview**.
+- [`bonecraft/boneforge/`](bonecraft/boneforge/) — BoneCraft source includes [mechanical part preparation](bonecraft/docs/manual/en/07-mechanisms.md#prepare-an-imported-mesh) and **Unlock Object Modes** in **BoneCraft → Overview**.
 
 ## Documentation
 

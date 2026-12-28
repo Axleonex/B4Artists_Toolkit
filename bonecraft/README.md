@@ -1,10 +1,10 @@
-# BoneCraft
+# BoneCraft · [Download 9.4.1 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.1/BoneCraft-BFA-9.4.1.zip)
 
 BoneCraft helps you turn a humanoid mesh into a character you can pose and animate in **Bforartists**. If your character already has a rig, you can transfer motion from another character or make a separate skeleton for export.
 
-[Download BoneCraft 9.4.1 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.4.1/BoneCraft-BFA-9.4.1.zip) · [Watch the 5-minute walkthrough](docs/tutorials/ikfk-beginner.md#watch-and-practice) · [Release notes](../docs/bonecraft/releases/9.4.1/RELEASE-NOTES.md)
+[Watch the 5-minute walkthrough](docs/tutorials/ikfk-beginner.md#watch-and-practice) · [Release notes](../docs/bonecraft/releases/9.4.1/RELEASE-NOTES.md)
 
-**BoneCraft 9.4.1** adds [loose-part grouping and origin placement](docs/manual/en/07-mechanisms.md#prepare-an-imported-mesh). Choose **BoneCraft → Overview → Unlock Object Modes** to alternate between meshes and pose bones in the viewport. Choose **Lock Object Modes** to restore the selection restriction.
+For mechanical rigs, start with [loose-part grouping and origin placement](docs/manual/en/07-mechanisms.md#prepare-an-imported-mesh). Choose **BoneCraft → Overview → Unlock Object Modes** to alternate between meshes and pose bones in the viewport. Choose **Lock Object Modes** to restore the selection restriction.
 
 ## What it does
 
