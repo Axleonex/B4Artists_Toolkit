@@ -51,9 +51,10 @@ Tab names select a workspace group. Rigging, Skinning, Review, Avatar Tools and 
 | [Add Joint Constraints](07-mechanisms.md#add-joint-constraints) | BoneCraft → Rigging → Add Joint Constraints |
 | [Preset Joints](07-mechanisms.md#preset-joints) | Add Joint Constraints → Preset Joints → Apply Preset |
 | [Custom Joints](07-mechanisms.md#custom-joints) | Add Joint Constraints → Custom Joints → Apply Constraints |
-| [Add Rig Handles](07-mechanisms.md#add-rig-handles) | BoneCraft → Rigging → Add Rig Handles → Create FK Controls |
-| [Custom Shapes](07-mechanisms.md#custom-shapes) | Add Rig Handles ? Custom Shapes |
-| [IK/FK Creator](07-mechanisms.md#ikfk-creator) | BoneCraft ? Rigging ? IK/FK Creator ? Create IK/FK |
+| [Add Rig Handles](07-mechanisms.md#add-rig-handles) | BoneCraft → Rigging → Add Rig Handles → Create Control Bones → Create FK Controls |
+| [Auto Control Rig](07-mechanisms.md#auto-control-rig) | Add Rig Handles → Auto Control Rig → Generate Control Rig |
+| [Custom Shapes](07-mechanisms.md#custom-shapes) | Add Rig Handles → Custom Shapes |
+| [IK/FK Creator](07-mechanisms.md#ikfk-creator) | BoneCraft → Rigging → IK/FK Creator → Create IK/FK |
 | [Transform Locks](07-mechanisms.md#transform-locks) | Add Joint Constraints → Transform Locks |
 | [Select, rename and organize bones](05-rig-tools.md#bone-management) | BoneCraft → Rigging → Bone Management |
 | [Set up animation controls](05-rig-tools.md#generated-rig) | Rig Builder → Generated Rig |

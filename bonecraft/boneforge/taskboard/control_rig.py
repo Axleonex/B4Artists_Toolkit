@@ -9,10 +9,11 @@ from bpy.types import Menu, Operator, Panel
 from boneforge.core.helpers import draw_wrapped
 from boneforge.i18n import T
 from .joint_presets import _locks, _restore, _selection
+from . import auto_handles
 
 _TAG = "_bc_fk_id"
 _LINK = "BoneCraft FK "
-_SHAPES = ("Ring", "Box", "Diamond", "Globe")
+_SHAPES = ("Ring", "Box", "Diamond", "Globe", "Swivel", "Arrow")
 
 
 def _widget(style):
@@ -20,7 +21,22 @@ def _widget(style):
     for obj in bpy.data.objects:
         if obj.type == 'MESH' and obj.get("_bc_fk_widget") == style:
             return obj
-    if style == "Box":
+    if style == "Arrow":
+        # Double-headed arrow, visible from either side of the travel axis.
+        verts, edges = [(-1, 0, 0), (1, 0, 0)], [(0, 1)]
+        for i, sign in enumerate((-1, 1)):
+            for y, z in ((.23, 0), (-.23, 0), (0, .23), (0, -.23)):
+                edges.append((i, len(verts)))
+                verts.append((sign * .72, y, z))
+    elif style == "Swivel":
+        verts, _ = generate_circle(1, 48)
+        edges = [(i, i + 1) for i in range(47) if i % 24 < 20]
+        for i in (20, 44):
+            x, y, _ = verts[i]
+            for r in (.83, 1.17):
+                edges.append((i, len(verts)))
+                verts.append((r*x + .22*y, r*y - .22*x, 0))
+    elif style == "Box":
         verts, edges = generate_cube_wire(.8)
     elif style == "Diamond":
         verts, edges = generate_diamond(1.2)
@@ -131,7 +147,7 @@ def _delete_bones(arm, names):
         bpy.ops.object.mode_set(mode='POSE')
 
 
-def _build(arm, names):
+def _build(arm, names, *, organize=True, configure=None):
     created, links = [], []
     try:
         bpy.ops.object.mode_set(mode='EDIT')
@@ -150,12 +166,15 @@ def _build(arm, names):
                 ctrl.use_local_location = src.use_local_location
         finally:
             bpy.ops.object.mode_set(mode='POSE')
-        group = arm.data.collections.get("BoneCraft FK") or arm.data.collections.new("BoneCraft FK")
+        if organize:
+            group = arm.data.collections.get("BoneCraft FK") or arm.data.collections.new("BoneCraft FK")
         for name, new_name in zip(names, created):
             src, ctrl = arm.pose.bones[name], arm.pose.bones[new_name]
-            group.assign(ctrl.bone)
+            groups = [group] if organize else list(src.bone.collections)
+            for collection in groups:
+                collection.assign(ctrl.bone)
             for collection in list(ctrl.bone.collections):
-                if collection != group:
+                if collection not in groups:
                     collection.unassign(ctrl.bone)
             ctrl[_TAG] = uuid4().hex[:16]
             _copy_pose(src, ctrl)
@@ -173,6 +192,8 @@ def _build(arm, names):
             ctrl.color.custom.normal = (.12, .82, .99)
             ctrl.color.custom.select = (1, .6, .1)
             ctrl.color.custom.active = (1, .94, .52)
+            if configure:
+                configure(src, ctrl)
             c = src.constraints.new('COPY_TRANSFORMS')
             links.append((src, c))
             c.name = _LINK + ctrl[_TAG]
@@ -283,7 +304,46 @@ def _shape_choices(self, context):
     return _shape_items[labels]
 
 
-class BF_OT_control_shape(_HasControls, Operator):
+def _direct(context):
+    return context.window_manager.bc_handles.method == "Shape Existing Bones"
+
+
+def _shape_targets(context):
+    if _direct(context):
+        return [b for b in _selection(context) if not b.get("_bc_chain_role")]
+    return [ctrl for _, ctrl, _ in _selected_pairs(context)]
+
+
+def _active_shape(context):
+    active = context.active_pose_bone
+    if _direct(context):
+        return active if active and not active.get("_bc_chain_role") else None
+    pair = _pairs(context.object).get(active.name)
+    return pair[1] if pair else None
+
+
+class _HasShapes(_TranslatedTip):
+    @classmethod
+    def poll(cls, context):
+        if not _editable(context) or not _shape_targets(context) or not _active_shape(context):
+            cls.poll_message_set(T("Select a pose bone." if _direct(context) else "Select a control or its driven bone."))
+            return False
+        return True
+
+
+class BF_OT_clear_shape(_HasShapes, Operator):
+    bl_idname = "boneforge.clear_shape"
+    bl_label = "Clear Shape"
+    bl_description = "Remove the drawing only. Keep bones, animation and constraints"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        for pb in _shape_targets(context):
+            pb.custom_shape = None
+        return {'FINISHED'}
+
+
+class BF_OT_control_shape(_HasShapes, Operator):
     bl_idname = "boneforge.control_shape"
     bl_label = "Change Shape"
     bl_description = "Set the viewport shape of the selected controls"
@@ -294,7 +354,9 @@ class BF_OT_control_shape(_HasControls, Operator):
 
     def execute(self, context):
         widget = _widget(self.shape)
-        for src, ctrl, c in _selected_pairs(context):
+        for ctrl in _shape_targets(context):
+            if not ctrl.custom_shape:
+                ctrl.custom_shape_scale_xyz = (.21,) * 3
             ctrl.custom_shape = widget
         return {'FINISHED'}
 
@@ -318,7 +380,7 @@ def _wire_copy(mesh, normalize):
     return bpy.data.objects.new(data.name, data)
 
 
-class BF_OT_custom_shape(_HasControls, Operator):
+class BF_OT_custom_shape(_HasShapes, Operator):
     bl_idname = "boneforge.custom_shape"
     bl_label = "Use Mesh Shape"
     bl_description = "Center and fit a wire copy of this mesh to the selected handles"
@@ -341,12 +403,14 @@ class BF_OT_custom_shape(_HasControls, Operator):
         except ValueError as exc:
             self.report({'WARNING'}, str(exc))
             return {'CANCELLED'}
-        for _, ctrl, _ in _selected_pairs(context):
+        for ctrl in _shape_targets(context):
+            if not ctrl.custom_shape:
+                ctrl.custom_shape_scale_xyz = (.21,) * 3
             ctrl.custom_shape = obj
         return {'FINISHED'}
 
 
-class BF_OT_share_shape(_HasControls, Operator):
+class BF_OT_share_shape(_HasShapes, Operator):
     bl_idname = "boneforge.share_shape"
     bl_label = "Copy Active Shape"
     bl_description = "Give selected handles the active handle's shape and keep each pivot and size"
@@ -356,15 +420,14 @@ class BF_OT_share_shape(_HasControls, Operator):
     def poll(cls, context):
         if not super().poll(context):
             return False
-        pair = _pairs(context.object).get(context.active_pose_bone.name)
-        if not pair or not pair[1].custom_shape or len(_selected_pairs(context)) < 2:
+        if not _active_shape(context).custom_shape or len(_shape_targets(context)) < 2:
             cls.poll_message_set(T("Select at least two handles."))
             return False
         return True
 
     def execute(self, context):
-        source = _pairs(context.object)[context.active_pose_bone.name][1].custom_shape
-        for _, ctrl, _ in _selected_pairs(context):
+        source = _active_shape(context).custom_shape
+        for ctrl in _shape_targets(context):
             ctrl.custom_shape = source
         return {'FINISHED'}
 
@@ -372,7 +435,7 @@ class BF_OT_share_shape(_HasControls, Operator):
 _EDITING = "_bc_editing_shape"
 
 
-class BF_OT_edit_handle_shape(_HasControls, Operator):
+class BF_OT_edit_handle_shape(_HasShapes, Operator):
     bl_idname = "boneforge.edit_handle_shape"
     bl_label = "Edit Shape Copy"
     bl_description = "Edit a private copy of the active handle in place, then use Finish Shape"
@@ -382,8 +445,7 @@ class BF_OT_edit_handle_shape(_HasControls, Operator):
     def poll(cls, context):
         if not super().poll(context):
             return False
-        pair = _pairs(context.object).get(context.active_pose_bone.name)
-        obj = pair[1].custom_shape if pair else None
+        obj = _active_shape(context).custom_shape
         if not obj or obj.type != 'MESH' or not obj.data.edges or obj.get(_EDITING):
             cls.poll_message_set(T("Choose a mesh with edges."))
             return False
@@ -392,7 +454,7 @@ class BF_OT_edit_handle_shape(_HasControls, Operator):
     def execute(self, context):
         from mathutils import Matrix, Vector
         arm = context.object
-        ctrl = _pairs(arm)[context.active_pose_bone.name][1]
+        ctrl = _active_shape(context)
         old = ctrl.custom_shape
         obj = _wire_copy(old.data, False)
         obj[_EDITING] = True
@@ -428,7 +490,7 @@ def _shape_owner(context):
     for arm in context.view_layer.objects:
         if arm.type == 'ARMATURE' and arm.is_editable and arm.visible_get():
             for pb in arm.pose.bones:
-                if pb.custom_shape == obj and pb.get(_TAG):
+                if pb.custom_shape == obj:
                     return pb
     return None
 
@@ -554,8 +616,11 @@ class BF_MT_control_rig(Menu):
     bl_label = "Add Rig Handles"
 
     def draw(self, context):
+        self.layout.prop(context.window_manager.bc_handles, "method", text=T("Creation Method"))
         _actions(self.layout)
+        self.layout.operator("boneforge.auto_handles", text=T("Generate Control Rig"))
         _shape_options(self.layout, context)
+        self.layout.operator("boneforge.clear_shape", text=T("Clear Shape"))
 
 
 def _menu(self, context):
@@ -580,32 +645,45 @@ class BF_PT_sb_control_rig(Panel):
         if _shape_owner(context):
             layout.operator("boneforge.finish_shape", text=T("Finish Shape"), icon='CHECKMARK')
             return
+        opts = context.window_manager.bc_handles
+        layout.prop(opts, "method", text="")
+        auto = opts.method == "Auto Control Rig"
+        if auto and _editable(context):
+            auto_handles.draw_auto(layout, context)
         bones = _selection(context)
         if not bones or not _editable(context):
             if context.mode == 'POSE' and context.active_object:
                 group = context.active_object.data.collections.get("BoneCraft FK")
                 if group and getattr(group, 'is_solo', False):
                     layout.prop(group, "is_solo", text=T("Solo FK Controls"))
+            if auto and _editable(context) and opts.target == "Entire Armature":
+                return
             msg = "Select a pose bone." if not bones else "Use one editable, single-user armature in Pose Mode."
             draw_wrapped(layout, context, T(msg), icon='INFO')
             return
         arm = context.active_object
         pairs = _pairs(arm)
         active = pairs.get(bones[0].name)
-        name = f"{active[1].name} → {active[0].name}" if active else bones[0].name
+        direct = _direct(context)
+        name = f"{active[1].name} → {active[0].name}" if active and not direct else bones[0].name
         draw_wrapped(layout, context, name + (f" (+{len(bones)-1})" if len(bones) > 1 else ""), icon='BONE_DATA')
-        if any(pb.name not in pairs for pb in bones):
-            layout.operator(BF_OT_create_fk.bl_idname, text=T("Create FK Controls"), icon='BONE_DATA')
-        if not any(pb.name in pairs for pb in bones):
-            return
-        label = "Select Driven Bones" if active and active[1] == bones[0] else "Select Controls"
-        layout.operator(BF_OT_switch_fk.bl_idname, text=T(label), icon='ARROW_LEFTRIGHT')
+        if not direct:
+            if not auto and any(pb.name not in pairs for pb in bones):
+                layout.operator(BF_OT_create_fk.bl_idname, text=T("Create FK Controls"), icon='BONE_DATA')
+            if not any(pb.name in pairs for pb in bones):
+                return
+            label = "Select Driven Bones" if active and active[1] == bones[0] else "Select Controls"
+            layout.operator(BF_OT_switch_fk.bl_idname, text=T(label), icon='ARROW_LEFTRIGHT')
         layout.operator_menu_enum(BF_OT_control_shape.bl_idname, "shape", text=T("Change Shape"))
         header, body = layout.panel("bonecraft_custom_shapes", default_closed=True)
         header.label(text=T("Custom Shapes"))
         if body:
             _shape_options(body, context)
-        layout.operator(BF_OT_remove_fk.bl_idname, text=T("Remove FK Controls"), icon='X')
+        if direct:
+            if any(b.custom_shape for b in bones):
+                layout.operator("boneforge.clear_shape", text=T("Clear Shape"), icon='X')
+        else:
+            layout.operator(BF_OT_remove_fk.bl_idname, text=T("Remove FK Controls"), icon='X')
         if not arm.data.show_bone_custom_shapes:
             layout.prop(arm.data, "show_bone_custom_shapes")
         group = arm.data.collections.get("BoneCraft FK")
@@ -614,11 +692,11 @@ class BF_PT_sb_control_rig(Panel):
         layout.prop(arm, "show_in_front", text=T("In Front"))
         if not getattr(arm.data, "show_bone_colors", True):
             layout.prop(arm.data, "show_bone_colors")
-        if not active:
+        ctrl = _active_shape(context)
+        if not ctrl or not ctrl.custom_shape:
             return
-        ctrl = active[1]
         header, body = layout.panel("bonecraft_fk_display", default_closed=True)
-        header.label(text=T("Active Control"))
+        header.label(text=T("Controller Appearance"))
         if body:
             body.prop(ctrl, "custom_shape", text=T("Shape"))
             body.prop(ctrl, "custom_shape_scale_xyz", text=T("Size"))
@@ -632,11 +710,12 @@ class BF_PT_sb_control_rig(Panel):
                     body.prop(ctrl.color.custom, prop)
 
 
-_CLASSES = (BF_OT_custom_shape, BF_OT_share_shape, BF_OT_edit_handle_shape,
+_CLASSES = (BF_OT_clear_shape, BF_OT_custom_shape, BF_OT_share_shape, BF_OT_edit_handle_shape,
             BF_OT_finish_shape, BF_OT_create_fk, BF_OT_switch_fk, BF_OT_control_shape, BF_OT_remove_fk, BF_MT_control_rig, BF_PT_sb_control_rig)
 
 
 def register():
+    auto_handles.register()
     for cls in _CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.WindowManager.bc_handle_mesh = bpy.props.PointerProperty(
@@ -658,3 +737,4 @@ def unregister():
     del bpy.types.WindowManager.bc_handle_mesh
     for cls in reversed(_CLASSES):
         bpy.utils.unregister_class(cls)
+    auto_handles.unregister()
