@@ -65,6 +65,10 @@ def from_template(d=None):
     result = dict(family="Custom", ranges=r, armature_axes=False)
     if not d:
         return result
+    if "wrist_min" in d:
+        r.update(rotation_on=[True] * 3, rotation_min=list(d["wrist_min"]),
+                 rotation_max=list(d["wrist_max"]))
+        return result
     kind = joint.kind_of(d)
     fixed, slide = kind == "Fixed", kind == "Slider"
     idx = joint.AXES.index(d["axis"])
@@ -110,18 +114,47 @@ def validate(d):
                 raise ValueError(f"{T(GROUPS[group])} {joint.AXES[i]} · " + T("Min exceeds Max"))
 
 
+def same_ranges(a, b):
+    if a["armature_axes"] != b["armature_axes"]:
+        return False
+    for key, value in a["ranges"].items():
+        other = b["ranges"][key]
+        if key.endswith(("_min", "_max")):
+            if not all(math.isclose(x, y, abs_tol=1e-6) for x, y in zip(value, other)):
+                return False
+        elif value != other:
+            return False
+    return True
+
+
 def moving(d):
     r = d["ranges"]
     return [(g, i) for g in GROUPS for i in range(3)
             if r[g + "_on"][i] and r[g + "_min"][i] < r[g + "_max"][i]]
 
 
+def _root_ranges(pb, d):
+    """Map a single armature hinge on an aligned root to its signed local axis."""
+    r = d["ranges"]
+    axes = [i for i in range(3) if r["rotation_min"][i] or r["rotation_max"][i]]
+    if all(r["rotation_on"]) and len(axes) == 1:
+        axis = axes[0]
+        index, sign, offset = joint._basis(pb, dict(axis=joint.AXES[axis], armature_axes=True))
+        if offset is None:
+            lo, hi = [0.0] * 3, [0.0] * 3
+            lo[index], hi[index] = sorted(sign * r[key][axis] for key in ("rotation_min", "rotation_max"))
+            return dict(r, rotation_min=lo, rotation_max=hi)
+    raise ValueError(pb.name + " · " + T("Use local axes for a root bone."))
+
+
 def check_target(pb, d):
     r = d["ranges"]
-    if any(r["location_on"]) and pb.bone.use_connect:
+    if pb.bone.use_connect and any(
+            on and (r["location_min"][i] or r["location_max"][i])
+            for i, on in enumerate(r["location_on"])):
         raise ValueError(pb.name + " · " + T("Location limits need a disconnected bone."))
     if d["armature_axes"] and any(r["rotation_on"]) and not pb.parent:
-        raise ValueError(pb.name + " · " + T("Use local axes for a root bone."))
+        _root_ranges(pb, d)
 
 
 def build(new, pb, d):
@@ -131,7 +164,9 @@ def build(new, pb, d):
         if not any(on):
             continue
         # Conjugate the whole rotation into the rest frame for independent XYZ limits.
-        basis = group == "rotation" and d["armature_axes"]
+        if group == "rotation" and d["armature_axes"] and not pb.parent:
+            r = _root_ranges(pb, d)
+        basis = group == "rotation" and d["armature_axes"] and pb.parent is not None
         if basis:
             q = pb.bone.matrix_local.to_quaternion()
             joint._offset(new, pb, q, 'BEFORE')
@@ -227,6 +262,14 @@ class _Pending(joint._Selected):
         return True
 
 
+def finish_edits(s, before, after):
+    if not s.lock_backup and before != after:
+        s.lock_backup = json.dumps(before)
+    if s.lock_backup and json.loads(s.lock_backup) == after:
+        s.lock_backup = ""
+    s.lock_draft = ""
+
+
 class BF_OT_joint_apply_locks(_Pending, Operator):
     bl_idname = "boneforge.joint_apply_locks"
     bl_label = "Apply Locks"
@@ -238,12 +281,8 @@ class BF_OT_joint_apply_locks(_Pending, Operator):
                    for pb in joint._selection(context) if pb.bc_joint.lock_draft]
         for pb, before, after in changes:
             s = pb.bc_joint
-            if not s.lock_backup and before != after:
-                s.lock_backup = json.dumps(before)
             joint._restore(pb, after)
-            if s.lock_backup and json.loads(s.lock_backup) == after:
-                s.lock_backup = ""
-            s.lock_draft = ""
+            finish_edits(s, before, after)
         self.report({'INFO'}, T("Locks applied") + " · " + str(len(changes)))
         return {'FINISHED'}
 
@@ -279,7 +318,7 @@ class BF_MT_joint_locks(Menu):
 
 
 def draw_locks(layout, bones):
-    header, body = layout.panel("bc_transform_locks", default_closed=True)
+    header, body = layout.panel("bc_transform_locks", default_closed=False)
     dirty = pending(bones)
     header.label(text=T("Transform Locks"), icon='TIME' if dirty else 'NONE')
     if body is None:

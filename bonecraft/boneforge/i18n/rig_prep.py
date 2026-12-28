@@ -2,6 +2,14 @@
 
 _LANGS = ("es", "pt", "fr", "ja", "ko", "zh")
 _TEXT = {
+    "Preset Joints": ("Preajustes", "Predefinidas", "Préréglages", "関節プリセット", "관절 프리셋", "预设关节"),
+    "Custom Joints": ("Personalizadas", "Personalizadas", "Sur mesure", "カスタム関節", "사용자 관절", "自定义关节"),
+    "Customize Preset": ("Personalizar preajuste", "Personalizar predefinição", "Adapter le préréglage", "プリセットを編集", "프리셋 편집", "自定义预设"),
+    "Apply All Settings": ("Aplicar todos los ajustes", "Aplicar todos os ajustes", "Tout appliquer", "全設定を適用", "모든 설정 적용", "应用全部设置"),
+    "Restore Draft": ("Restaurar", "Restaurar", "Réinitialiser", "編集を戻す", "편집 복원", "重置草稿"),
+    "Unconfigured": ("Sin configurar", "Sem configuração", "Non configuré", "未設定", "설정되지 않음", "未配置"),
+    "Modified": ("Modificado", "Modificado", "Modifié", "変更あり", "수정됨", "已修改"),
+    "Custom Locks": ("Bloqueos manuales", "Travas manuais", "Verrous manuels", "手動ロック", "수동 잠금", "自定义锁定"),
     "Preset Options": ("Opciones del preajuste", "Opções da predefinição", "Options du préréglage", "プリセットオプション", "프리셋 옵션", "预设选项"),
     "Apply Locks": ("Aplicar bloqueos", "Aplicar travas", "Appliquer les verrous", "ロックを適用", "잠금 적용", "应用锁定"),
     "Apply Preset": ("Aplicar preajuste", "Aplicar predefinição", "Appliquer le préréglage", "プリセットを適用", "프리셋 적용", "应用预设"),

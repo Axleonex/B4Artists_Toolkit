@@ -73,6 +73,9 @@ def _defaults(s, context):
         saved = json.loads(s.saved or "{}")
         manual.load(s, manual.from_template(saved.get("settings")))
         return
+    s.wrist_xyz = kind == "Wrist"
+    if s.wrist_xyz:
+        s.wrist_min, s.wrist_max = WRIST_MIN, WRIST_MAX
     s.axis, low, high = DEFAULTS[kind]
     s.armature_axes = kind in {"Hinge", "Swivel"}
     s.reverse = False
@@ -96,7 +99,51 @@ def _items(names):
     return choices
 
 
+SECTIONS = ("Preset Joints", "Custom Joints")
+FAMILIES = ("Mechanical Parts", "Human Anatomy")
+WRIST_MIN = tuple(map(math.radians, (-65, -30, -20)))
+WRIST_MAX = tuple(map(math.radians, (70, 30, 35)))
+
+
+def _section(s):
+    return int(s.family == "Custom")
+
+
+def _switch(s, index):
+    """Preserve both editors on the bone. Navigation never writes pose channels."""
+    if index == _section(s):
+        return
+    current = _draft(s)
+    alt = json.loads(s.alternate or "{}")
+    if alt and (alt["family"] == "Custom") == bool(index):
+        _load(s, alt)
+    elif index:
+        s.family = "Custom"  # Seed from the actually applied joint, if any.
+    else:
+        s.family = FAMILIES[0]
+    s.alternate = json.dumps(current)
+
+
+def _category(s):
+    return int(s.family == FAMILIES[1])
+
+
+def _set_category(s, index):
+    s.family = FAMILIES[index]
+
+
 class BF_PG_joint(PropertyGroup):
+    section: EnumProperty(items=_items(SECTIONS), get=_section, set=_switch,
+                          description="Switch editors without applying changes")
+    category: EnumProperty(items=_items(FAMILIES), get=_category, set=_set_category,
+                           description="Choose mechanical or anatomical presets")
+    alternate: StringProperty(options={'HIDDEN'}, description="Draft in the other joint editor")
+    source: StringProperty(options={'HIDDEN'}, description="Starting preset for custom edits")
+    wrist_xyz: BoolProperty(options={'HIDDEN'})  # Legacy wrists keep their original single range.
+    wrist_min: bpy.props.FloatVectorProperty(size=3, unit='ROTATION', min=-math.pi, max=math.pi,
+                                             default=WRIST_MIN, description="Minimum wrist angles")
+    wrist_max: bpy.props.FloatVectorProperty(size=3, unit='ROTATION', min=-math.pi, max=math.pi,
+                                             default=WRIST_MAX, description="Maximum wrist angles")
     ranges: PointerProperty(type=manual.BF_PG_joint_ranges)
     lock_draft: StringProperty(options={'HIDDEN'}, description="Pending lock edits for this pose bone")
     lock_backup: StringProperty(options={'HIDDEN'})
@@ -122,7 +169,11 @@ class BF_PG_joint(PropertyGroup):
 def _draft(s):
     if s.family == "Custom":
         return manual.read(s)
-    return {k: getattr(s, k) for k in FIELDS}
+    d = {k: getattr(s, k) for k in FIELDS}
+    if _kind(s) == "Wrist" and s.wrist_xyz:
+        d.update(wrist_min=list(s.wrist_min), wrist_max=list(s.wrist_max),
+                 low=s.wrist_min[0], high=s.wrist_max[0])
+    return d
 
 
 def _load(s, values):
@@ -133,6 +184,10 @@ def _load(s, values):
     # Set the enums first, before restoring manually edited options.
     for k in FIELDS:
         setattr(s, k, values[k])
+    if _kind(s) == "Wrist":
+        s.wrist_xyz = "wrist_min" in values
+        if s.wrist_xyz:
+            s.wrist_min, s.wrist_max = values["wrist_min"], values["wrist_max"]
 
 
 def _range(d):
@@ -192,6 +247,17 @@ def _offset(new, pb, q, mode):
         setattr(c, "to_max_" + axis + "_rot", value)
 
 
+def _preset_locks(pb, d):
+    """Use the same axis mapping for live presets and Customize Preset."""
+    kind = kind_of(d)
+    slide, fixed = kind == "Slider", kind == "Fixed"
+    i, _, basis = _basis(pb, d) if not (slide or fixed) else (AXES.index(d["axis"]), 1, None)
+    rot = [fixed or slide or (d["other"] and j != i and basis is None) for j in range(3)]
+    return dict(lock_rotation=rot, lock_rotations_4d=False, lock_rotation_w=all(rot),
+                lock_location=[fixed or (d["location"] and (not slide or i != j)) for j in range(3)],
+                lock_scale=[fixed or d["scale"]] * 3)
+
+
 def _build(pb, d, kind, made):
     token = uuid.uuid4().hex[:12]
 
@@ -210,12 +276,10 @@ def _build(pb, d, kind, made):
     i, sign, basis = _basis(pb, d) if not (slide or fixed) else (AXES.index(d["axis"]), 1, None)
     if sign < 0:
         lo, hi = -hi, -lo
-    locks = [fixed or slide or (d["other"] and j != i and basis is None) for j in range(3)]
-    pb.lock_rotation = locks
-    pb.lock_rotations_4d = False
-    pb.lock_rotation_w = all(locks)
-    pb.lock_location = [fixed or (d["location"] and (not slide or i != j)) for j in range(3)]
-    pb.lock_scale = (fixed or d["scale"],) * 3
+    _restore(pb, _preset_locks(pb, d))
+    if "wrist_min" in d:
+        manual.build(new, pb, manual.from_template(d))
+        return
     if basis:
         # Conjugate the local delta into the hinge frame, limit it, then
         # conjugate back. No edits to bone roll, rest pose, parenting or keys.
@@ -255,10 +319,14 @@ def _owned(pb, state):
             yield c
 
 
-def _apply(bones, d, native=None, label=""):
+def _apply(bones, d, native=None, label="", *, include_locks=False):
     kind = kind_of(d)
     if kind == "Custom":
         manual.validate(d)
+    elif "wrist_min" in d:
+        manual.validate(manual.from_template(d))
+        if any(lo >= hi for lo, hi in zip(d["wrist_min"], d["wrist_max"])):
+            raise ValueError(T("Minimum must be below maximum."))
     elif kind != "Fixed":
         lo, hi = _range(d)
         if lo >= hi:
@@ -283,7 +351,9 @@ def _apply(bones, d, native=None, label=""):
             locks, made = _locks(pb), []
             pending.append((pb, list(_owned(pb, prev)), locks, made, s.saved, _draft(s)))
             _build(pb, d, kind, made)
-            if native is not None:
+            if include_locks:
+                _restore(pb, manual._effective(pb))
+            elif native is not None:
                 _restore(pb, native)
             _load(s, d)
             original = prev.get("locks") or (json.loads(s.lock_backup) if s.lock_backup else locks)
@@ -297,7 +367,12 @@ def _apply(bones, d, native=None, label=""):
             _load(pb.bc_joint, draft)
             pb.bc_joint.saved = saved
         raise
-    for pb, old, *_ in pending:
+    for pb, old, locks, *_ in pending:
+        s = pb.bc_joint
+        if include_locks and s.lock_draft:
+            manual.finish_edits(s, locks, _locks(pb))
+        s.alternate = ""
+        s.source = ""
         for c in old:
             pb.constraints.remove(c)
 
@@ -309,7 +384,75 @@ def _remove(pb):
         pb.constraints.remove(c)
     _restore(pb, prev["locks"])
     s.saved = ""
+    s.alternate = s.source = ""
+    if s.family == "Custom":
+        manual.load(s, manual.from_template())
     s.lock_backup = ""
+
+
+class BF_OT_joint_customize(_Ready, Operator):
+    bl_idname = "boneforge.joint_customize"
+    bl_label = "Customize Preset"
+    bl_description = "Replace the custom draft with this preset's locks and ranges. The pose stays unchanged"
+    bl_options = {'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return super().poll(context) and not _section(context.active_pose_bone.bc_joint)
+
+    def execute(self, context):
+        bones = _selection(context)
+        d = _draft(bones[0].bc_joint)
+        custom = manual.from_template(d)
+        for pb in bones:
+            s = pb.bc_joint
+            locks = _preset_locks(pb, d)
+            s.alternate = json.dumps(d)
+            _load(s, custom)
+            s.source = kind_of(d)
+            s.lock_draft = json.dumps(locks) if locks != _locks(pb) else ""
+        return {'FINISHED'}
+
+
+class BF_OT_joint_apply_all(_Selected, Operator):
+    bl_idname = "boneforge.joint_apply_all"
+    bl_label = "Apply All Settings"
+    bl_description = "Apply the active custom ranges and each selected bone's pending locks in one undo step"
+    bl_options = {'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return super().poll(context) and bool(_section(context.active_pose_bone.bc_joint))
+
+    def execute(self, context):
+        bones = _selection(context)
+        try:
+            _apply(bones, manual.read(bones[0].bc_joint), include_locks=True)
+        except (ValueError, RuntimeError) as exc:
+            self.report({'ERROR'}, str(exc))
+            return {'CANCELLED'}
+        self.report({'INFO'}, T("Applied to {n} bones").format(n=len(bones)))
+        return {'FINISHED'}
+
+
+class BF_OT_joint_restore(_Selected, Operator):
+    bl_idname = "boneforge.joint_restore"
+    bl_label = "Restore Draft"
+    bl_description = "Discard unapplied edits and reload the last applied joint in this editor"
+    bl_options = {'UNDO'}
+
+    def execute(self, context):
+        for pb in _selection(context):
+            s = pb.bc_joint
+            applied = json.loads(s.saved or "{}").get("settings")
+            if _section(s):
+                manual.load(s, manual.from_template(applied))
+                s.lock_draft = s.source = ""
+            elif applied and applied["family"] != "Custom":
+                _load(s, applied)
+            else:
+                _defaults(s, context)
+        return {'FINISHED'}
 
 
 class BF_OT_joint_apply(_Ready, Operator):
@@ -523,6 +666,11 @@ class BF_MT_joint_presets(Menu):
             self.layout.operator_context = 'INVOKE_DEFAULT'
             text = _apply_label(bones[0].bc_joint if bones else None) if op is BF_OT_joint_apply else T(label)
             self.layout.operator(op.bl_idname, text=text)
+        if bones and _section(bones[0].bc_joint):
+            self.layout.operator("boneforge.joint_apply_all", text=T("Apply All Settings"))
+        elif bones:
+            self.layout.operator("boneforge.joint_customize", text=T("Customize Preset"))
+        self.layout.operator("boneforge.joint_restore", text=T("Restore Draft"))
         self.layout.menu("BF_MT_joint_locks", text=T("Quick Locks"))
         self.layout.operator("boneforge.joint_apply_locks", text=T("Apply Locks"))
         self.layout.operator("boneforge.joint_cancel_locks", text=T("Cancel Lock Edits"))
@@ -558,40 +706,104 @@ class BF_PT_sb_joints(Panel):
         name = pb.name if len(bones) == 1 else f"{pb.name} (+{len(bones)-1})"
         draw_wrapped(layout, context, name, icon='BONE_DATA')
         state = json.loads(s.saved or "{}")
-        if state:
-            draw_wrapped(layout, context, T("Applied") + " · " + (state.get("label") or T(state["kind"])), icon='CHECKMARK')
-        layout.prop(s, "family", text="")
-        if s.family != "Custom":
-            layout.prop(s, "mechanical" if s.family == "Mechanical Parts" else "human", text="")
-        kind = _kind(s)
-        if kind not in {'Fixed', 'Custom'}:
-            suffix = T("Armature") if s.armature_axes and kind != "Slider" else T("Local")
-            lo, hi = _range(_draft(s))
-            span = (f"{lo:.3g} … {hi:.3g}" if kind == "Slider"
-                    else f"{math.degrees(lo):g}° … {math.degrees(hi):g}°")
-            draw_wrapped(layout, context, f"{suffix} {s.axis} · {span}")
-        row = layout.row(align=True)
-        row.operator_context = 'INVOKE_DEFAULT'
-        row.operator(BF_OT_joint_apply.bl_idname, text=_apply_label(s))
-        if kind != "Fixed":
-            row.operator(BF_OT_joint_test.bl_idname, text=T("Test"))
-        if any(b.bc_joint.saved for b in bones):
-            layout.operator(BF_OT_joint_remove.bl_idname, text=T("Remove Joint"))
-        if kind == "Custom":
+        _draw_status(layout, context, pb, bones, state)
+        layout.row(align=True).prop(s, "section", expand=True)
+        if _section(s):
+            manual.draw_locks(layout, bones)
             manual.draw_ranges(layout, s)
-        elif kind != "Fixed":
-            _draw_options(layout, s, kind)
-        manual.draw_locks(layout, bones)
+            layout.operator("boneforge.joint_apply_all", text=T("Apply All Settings"))
+            row = layout.row(align=True)
+            row.operator_context = 'INVOKE_DEFAULT'
+            row.operator("boneforge.joint_apply", text=T("Apply Limits"))
+            row.operator("boneforge.joint_test", text=T("Test"))
+            layout.operator_context = 'INVOKE_DEFAULT'
+            layout.operator("boneforge.joint_save", text=T("Save as Preset"), icon='ADD')
+        else:
+            layout.prop(s, "category", text="")
+            layout.prop(s, "mechanical" if s.family == "Mechanical Parts" else "human", text="")
+            kind = _kind(s)
+            if kind != "Fixed":
+                _draw_options(layout, s, kind)
+            row = layout.row(align=True)
+            row.operator_context = 'INVOKE_DEFAULT'
+            row.operator("boneforge.joint_apply", text=T("Apply Preset"))
+            if kind != "Fixed":
+                row.operator("boneforge.joint_test", text=T("Test"))
+            layout.operator("boneforge.joint_customize", text=T("Customize Preset"))
+        row = layout.row(align=True)
+        row.operator("boneforge.joint_restore", text=T("Restore Draft"))
+        if any(b.bc_joint.saved for b in bones):
+            row.operator("boneforge.joint_remove", text=T("Remove"))
         row = layout.row(align=True)
         row.operator(BF_OT_joint_copy.bl_idname, text=T("Copy"))
         row.operator(BF_OT_joint_paste.bl_idname, text=T("Paste"))
         layout.menu("BF_MT_joint_library", text=T("My Presets"))
 
 
+def _status(pb, bones, state):
+    """Always identify the live joint separately from a pending draft."""
+    s = pb.bc_joint
+    applied = state.get("settings")
+    if applied:
+        live = state.get("label") or T(state["kind"])
+        if state["kind"] != "Custom" and _locks(pb) != _preset_locks(pb, applied):
+            live += " + " + T("Custom Locks")
+    elif s.lock_backup or any(any(getattr(pb, "lock_" + k)) for k in manual.LOCK_LABELS):
+        live = T("Transform Locks")
+    else:
+        live = ""
+    draft = _draft(s)
+    if _section(s):
+        base = manual.from_template(applied)
+        changed = bool(s.source) or not manual.same_ranges(base, draft)
+        editing = T(s.source or "Custom")
+    else:
+        editing = T(_kind(s))
+        changed = draft != applied if applied else not _is_default(draft)
+    if manual.pending(bones):
+        changed = True
+        if not _section(s):
+            editing = T("Custom Joints")
+    return live, editing if changed else ""
+
+
+def _is_default(d):
+    kind = kind_of(d)
+    if kind == "Fixed":
+        return True
+    if "wrist_min" in d:
+        return all(math.isclose(a, b, abs_tol=1e-6) for a, b in
+                   zip(d["wrist_min"] + d["wrist_max"], WRIST_MIN + WRIST_MAX))
+    axis, lo, hi = DEFAULTS[kind]
+    if kind != "Slider":
+        lo, hi = math.radians(lo), math.radians(hi)
+    a, b = _range(d)
+    return (d["axis"] == axis and not d["reverse"] and
+            d["armature_axes"] == (kind in {"Hinge", "Swivel"}) and
+            math.isclose(a, lo, abs_tol=1e-6) and math.isclose(b, hi, abs_tol=1e-6))
+
+
+def _draw_status(layout, context, pb, bones, state):
+    live, editing = _status(pb, bones, state)
+    if live:
+        draw_wrapped(layout, context, live + " · " + T("Applied"), icon='CHECKMARK')
+    else:
+        layout.label(text=T("Unconfigured"), icon='INFO')
+    if editing:
+        draw_wrapped(layout, context, editing + " · " + T("Modified"), icon='TIME')
+
+
 def _draw_options(layout, s, kind):
-    header, body = layout.panel("bonecraft_joint_options", default_closed=True)
-    header.label(text=T("Preset Options"))
-    if not body:
+    body = layout.column(align=True)
+    if kind == "Wrist" and s.wrist_xyz:
+        row = body.row(align=True)
+        for title in ("", "Min", "Max"):
+            row.label(text=T(title) if title else "")
+        for i, axis in enumerate(AXES):
+            row = body.row(align=True)
+            row.label(text=axis)
+            row.prop(s, "wrist_min", index=i, text="")
+            row.prop(s, "wrist_max", index=i, text="")
         return
     if kind != 'Slider':
         body.prop(s, "armature_axes", text=T("Armature axes"))
@@ -599,13 +811,11 @@ def _draw_options(layout, s, kind):
     body.prop(s, "start" if kind == "Slider" else "low", text=T("Min"))
     body.prop(s, "end" if kind == "Slider" else "high", text=T("Max"))
     body.prop(s, "reverse", text=T("Reverse"))
-    if kind != 'Slider':
-        body.prop(s, "other", text=T("Lock other axes"))
-    body.prop(s, "location", text=T("Lock location" if kind != "Slider" else "Lock other axes"))
-    body.prop(s, "scale", text=T("Lock scale"))
 
 
-CLASSES = (*manual.CLASSES, *library.CLASSES, BF_PG_joint, *(op for op, _ in ACTIONS), BF_MT_joint_presets, BF_PT_sb_joints)
+CLASSES = (*manual.CLASSES, *library.CLASSES, BF_PG_joint, BF_OT_joint_customize,
+           BF_OT_joint_apply_all, BF_OT_joint_restore, *(op for op, _ in ACTIONS),
+           BF_MT_joint_presets, BF_PT_sb_joints)
 
 
 def register():

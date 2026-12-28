@@ -164,6 +164,70 @@ def check(lib):
     assert not other.constraints and tuple(other.lock_rotation) == (True, False, True)
     op.joint_remove()
     assert j._locks(other) == before[1]
+    select(arm, pb)
+    op.joint_remove()
+    original = j._locks(pb)
+    assert s.section == 'Custom Joints'
+    s.section = 'Preset Joints'
+    s.category = 'Mechanical Parts'
+    s.mechanical = 'Hinge'
+    s.low, s.high = -.21, .67
+    s.reverse = True
+    initial = j._draft(s)
+    assert j._status(pb, [pb], {}) == ('', 'Hinge')
+    assert op.joint_customize() == {'FINISHED'}
+    assert s.section == 'Custom Joints' and s.source == 'Hinge'
+    assert manual._effective(pb) == j._preset_locks(pb, initial)
+    assert not pb.constraints and j._locks(pb) == original
+    assert tuple(r.rotation_on) == (True, True, True)
+    assert abs(r.rotation_min[1] + .67) < 1e-5
+    assert abs(r.rotation_max[1] - .21) < 1e-5
+    r.rotation_min[1] = -.43
+    edited = j._draft(s)
+    assert op.joint_save(name="Pending") == {'FINISHED'}
+    assert lib.read()["Pending"]["locks"] == manual._effective(pb)
+    assert lib.read()["Pending"]["settings"] == edited
+    assert not pb.constraints and j._locks(pb) == original
+    s.section = 'Preset Joints'
+    assert j._draft(s) == initial and not op.joint_apply.poll()
+    s.section = 'Custom Joints'
+    assert j._draft(s) == edited and not pb.constraints and j._locks(pb) == original
+    r.rotation_min[1] = 1.2
+    rejected(op.joint_apply_all)
+    assert not pb.constraints and j._locks(pb) == original and s.lock_draft
+    r.rotation_min[1] = -.43
+    assert op.joint_apply_all() == {'FINISHED'}
+    assert j._locks(pb) == j._preset_locks(pb, initial)
+    assert j._status(pb, [pb], json.loads(s.saved)) == ('Custom', '')
+    assert not s.lock_draft and op.joint_test.poll()
+    r.rotation_min[1] = -.1
+    op.joint_lock(action='UNLOCK')
+    assert j._status(pb, [pb], json.loads(s.saved)) == ('Custom', 'Custom')
+    op.joint_restore()
+    assert not s.lock_draft and j._draft(s) == edited
+    op.joint_remove()
+    assert not pb.constraints and j._locks(pb) == original
+    for kind in (*j.MECH, *j.HUMAN):
+        s.section = 'Preset Joints'
+        s.category = "Mechanical Parts" if kind in j.MECH else "Human Anatomy"
+        setattr(s, "mechanical" if kind in j.MECH else "human", kind)
+        if kind == 'Wrist':
+            s.wrist_min[1], s.wrist_max[2] = -.2, .4
+        draft = j._draft(s)
+        op.joint_apply()
+        locks = j._locks(pb)
+        assert j._status(pb, [pb], json.loads(s.saved)) == (kind, '')
+        if kind == 'Wrist':
+            assert abs(pb.constraints[0].min_y + .2) < 1e-5 and abs(pb.constraints[0].max_z - .4) < 1e-5
+        op.joint_remove()
+        op.joint_customize()
+        assert not pb.constraints and manual._effective(pb) == locks
+        assert manual.same_ranges(manual.read(s), manual.from_template(draft))
+        op.joint_apply_all()
+        assert j._locks(pb) == locks and not s.lock_draft
+        op.joint_remove()
+        assert not pb.constraints and j._locks(pb) == original
+    print('PASS two sections, all eight draft conversions, wrist ranges, transactional apply and restore')
     print('PASS staged locks, cancel, conflicts, mixed locks, restore, XYZ stops, previews, batch safety, clipboard and JSON library')
 
 

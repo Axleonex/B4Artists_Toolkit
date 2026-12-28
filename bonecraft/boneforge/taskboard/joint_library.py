@@ -94,7 +94,7 @@ def capture(pb):
     template = joint._draft(s) if s.saved or s.family == "Custom" else None
     if s.family != "Custom" and s.saved and json.loads(s.saved)["settings"] != template:
         raise ValueError(T("Apply changes before saving."))
-    entry = dict(locks=joint._locks(pb), settings=manual.from_template(template))
+    entry = dict(locks=manual._effective(pb), settings=manual.from_template(template))
     validate(entry)
     return entry
 
@@ -109,10 +109,21 @@ def merge(incoming):
 ERRORS = (OSError, ValueError, RuntimeError, OverflowError, RecursionError)
 
 
-class BF_OT_joint_save(joint._Ready, Operator):
+class BF_OT_joint_save(joint._Selected, Operator):
     bl_idname = "boneforge.joint_save"
     bl_label = "Save as Preset"
-    bl_description = "Save current locks and applied or custom limits. Apply a built-in preset first to include its limits"
+    bl_description = "Save the active custom draft, including pending locks, or an applied preset"
+
+    @classmethod
+    def poll(cls, context):
+        if not super().poll(context):
+            return False
+        if context.active_pose_bone.bc_joint.family != "Custom":
+            if manual.pending(joint._selection(context)):
+                cls.poll_message_set(T("Apply or cancel lock edits first."))
+                return False
+        return True
+
     name: StringProperty(name="Name", maxlen=64, description="A unique name for this joint preset")
 
     def invoke(self, context, event):
