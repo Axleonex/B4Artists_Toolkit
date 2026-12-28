@@ -73,6 +73,9 @@ class BF_PT_sb_io(Panel):
     def draw(self, context):
         layout = self.layout
 
+        if context.mode == 'POSE' and hasattr(bpy.types, "BONEFORGE_PT_p2b_deform_control"):
+            layout.operator("boneforge.export_deform_only", text=T("Export Deform Bones (FBX)"), icon='EXPORT')
+
         # ── Status section ──────────────────────────────────────
         active_count = len(bridges.all_active_ids())
         inactive_bridges = bridges.all_inactive_bridges()

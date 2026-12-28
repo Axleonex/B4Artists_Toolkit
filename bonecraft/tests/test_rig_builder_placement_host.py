@@ -75,7 +75,7 @@ def _draws_cleanly(panel_cls):
 
 def run():
     import addon_utils
-    addon_utils.enable("rigify")                               # review finding: exercise Rigify groups
+    addon_utils.enable("rigify", default_set=True)                               # review finding: exercise Rigify groups
     boneforge.register()
     try:
         from boneforge.autorig import rb_placement as rp     # after register: modules may reload

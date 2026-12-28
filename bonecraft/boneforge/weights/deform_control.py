@@ -231,42 +231,12 @@ class BF_OT_ExportDeformOnly(Operator):
     def execute(self, context):
         armature = context.active_object.data
 
-        # Check if any deform bones exist
-        deform_bones = [
-            b for b in armature.bones
-            if b.get('boneforge_deform_layer', False)
-        ]
-
-        if not deform_bones:
-            self.report({'WARNING'}, "No deform bones to export")
+        if not any(b.use_deform for b in armature.bones) or not self.filepath:
+            self.report({'WARNING'}, T("Choose a file and enable deformation on at least one bone."))
             return {'CANCELLED'}
-
-        # Hide all non-deform bones
-        for bone in armature.bones:
-            is_deform = bone.get('boneforge_deform_layer', False)
-            bone.hide = not is_deform
-
-        try:
-            # Export using bpy.ops with corrected FBX parameters
-            bpy.ops.export_scene.fbx(
-                filepath=self.filepath,
-                use_selection=True,
-                use_armature=True,
-                object_types={'ARMATURE', 'MESH'},
-                use_armature_deform_only=True,
-                add_leaf_bones=False,
-            )
-            self.report({'INFO'}, f"Exported {len(deform_bones)} deform bones to {self.filepath}")
-            result = {'FINISHED'}
-        except Exception as e:
-            self.report({'ERROR'}, f"Export failed: {str(e)}")
-            result = {'CANCELLED'}
-        finally:
-            # Restore visibility
-            for bone in armature.bones:
-                bone.hide = False
-
-        return result
+        return bpy.ops.export_scene.fbx(
+            filepath=self.filepath, use_selection=True, object_types={'ARMATURE', 'MESH'},
+            use_armature_deform_only=True, add_leaf_bones=False)
 
     def invoke(self, context, event):
         context.window_manager.fileselect_add(self)
@@ -325,10 +295,10 @@ class BONEFORGE_PT_p2b_deform_control(Panel):
     bl_category = "BoneCraft"
     bl_parent_id = "BF_PT_sb_management"
     bl_options = {"DEFAULT_CLOSED"}
-    bl_order = -5
+    bl_order = 1
 
     def draw_header(self, context):
-        self.layout.label(text=T("Bone List"))
+        self.layout.label(text=T("Find & Select Bones"))
 
     @classmethod
     def poll(cls, context):
@@ -337,33 +307,8 @@ class BONEFORGE_PT_p2b_deform_control(Panel):
                 context.active_object.type == 'ARMATURE')
 
     def draw(self, context):
-        layout = self.layout
-        armature = context.active_object.data
-
-        roles = BONEFORGE_PT_p2b_deform_control
-        deform_bones, control_bones = roles._split_bones(armature)
-
-        layout.label(
-            text=f"Deform Bones ({len(deform_bones)}):",
-        )
-        roles._draw_bone_section(
-            layout,
-            bones=deform_bones,
-            empty_text=T("No deform bones tagged yet"),
-            tag_text=T("DEF"),
-        )
-
-        layout.separator()
-
-        layout.label(
-            text=f"Control Bones ({len(control_bones)}):",
-        )
-        roles._draw_bone_section(
-            layout,
-            bones=control_bones,
-            empty_text=T("No control bones detected"),
-            tag_text=T("CTL"),
-        )
+        from boneforge.taskboard.bone_management import draw_find
+        draw_find(self.layout, context)
 
     @staticmethod
     def _split_bones(armature):

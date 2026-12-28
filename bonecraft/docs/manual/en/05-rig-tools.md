@@ -27,7 +27,7 @@ These tools help you manage the visual side of working with armatures — which 
 - **Show All Collections** and **Hide All Collections** (open and closed eye icons above the list) — everything at once
 - Sections — group several collections under a collapsible header
 
-**Where to find it:** BoneCraft tab → Rigging → Bone Management → Collections
+**Where to find it:** BoneCraft tab → Rigging → Bone Management → Collections & Visibility
 
 ---
 
@@ -46,7 +46,7 @@ These tools help you manage the visual side of working with armatures — which 
 
 **Default bookmarks:** FK Arms, IK Body, Face Only, Full Rig
 
-**Where to find it:** BoneCraft tab → Rigging → Bone Management → Collections → Visibility Bookmarks
+**Where to find it:** BoneCraft tab → Rigging → Bone Management → Collections & Visibility → Visibility Bookmarks
 
 ---
 
@@ -111,33 +111,22 @@ For an illustrated hands-on comparison, follow [Test weights and use IK/FK](06-r
 
 ---
 
-### Rigify Tools
+### Generated Rig
 
-**What it does:** Detects a Rigify control rig and connects BoneCraft's collection panel, bookmarks and property sliders to Rigify's standard controls.
+Open **Rig Builder → Generated Rig** with a generated or imported Rigify control rig selected. BoneCraft sets up compatible rigs when it generates them. For an existing rig, choose **Set Up Animation Controls**. This fills missing picker and bookmark data. It leaves existing picker layouts and saved views alone.
 
-> Rigify is Bforartists' built-in system for generating animation-ready rigs. If you built your rig with Rigify, this connects BoneCraft's UI to Rigify's IK/FK controls.
+- **Animation Picker** selects individual controls or groups such as hands and FK limbs.
+- **Visibility Bookmarks** recalls saved views. Only groups present on your rig receive shortcuts. Manage your own slots in **Bone Management → Collections & Visibility → Visibility Bookmarks**.
+- **IK/FK Properties** displays the rig’s existing blend, stretch, parent and follow settings. The available sliders depend on the rig. To make controllers for hand-built bones, use **BoneCraft → Rigging → Control Rigging**.
 
-**Key controls:**
-- **Auto-Enhance** — sets up BoneCraft's panels for the selected Rigify rig
-- **Re-run Enhancement** — rebuilds them from scratch
-- **Enable Rigify** is in Quick Rig; expand its Troubleshooting fold for **Generate Control Rig (active metarig)** (see [Rig Builder](06-rig-builder.md))
-- Rigify Properties — the rig's IK/FK, stretch, parent-space and head/neck follow sliders
+### Retarget Animation
 
-**Where to find it:** BoneCraft tab → Rigging → Rigify Tools (and the Rigify Properties section)
+Select the destination armature and open **Rig Builder → Retarget Animation**. You can use this section without Rigify.
 
----
-
-### Retarget
-
-**What it does:** Moves animation from one skeleton to another — for example a motion-capture clip onto your avatar. Bones are matched by name and by direction, so limbs keep their orientation; collarbones are matched loosely so shoulders do not over-rotate.
-
-**Key controls:**
-- **Import Clip** and **Browse Library** — load a clip, or set a library folder; click a clip's name to select it
-- **Auto-Match Bones** (the check mark on a clip's row) — pairs source and target bones (the panel's Bone Mapping list shows the pairs)
-- **Preview** and **Stop Preview** — try the result
-- **Apply** — bakes the clip onto your rig
-
-**Where to find it:** BoneCraft tab → Rigging → Retarget
+1. **Import Animation** opens the clip browser and lets you choose an active clip.
+2. **Bone Mapping** matches source bones to the selected rig. Review the resulting pairs.
+3. **Rig Preparation** includes [manual mapping, rest pose and deformation copy tools](../../rig-preparation.md).
+4. **Preview & Apply** adjusts the rest pose correction and previews the clip. Stop the preview before applying.
 
 ---
 
@@ -238,11 +227,17 @@ Click a mirror button first, then set the axis, direction, topology mode and sea
 
 ---
 
-### Deform vs Control
+### Bone Management
 
-**What it does:** Sorts the rig's bones into deform bones (they move the mesh) and control bones (the animator moves them), tags deform bones, renames them to a deform naming, and exports a deform-only skeleton.
+Open **BoneCraft → Rigging → Bone Management** in Pose Mode. Click a role count to select the matching bones. The active bone name and role appear at the top.
 
-**Where to find it:** BoneCraft tab, in Pose Mode → Rigging → Bone Management → Bone List
+- **Find & Select Bones** searches names and filters roles. Click a name to reveal and select the bone. The eye toggles visibility. **Chain** selects the path from the root to the active bone. **Linked** follows connected joints, including branches. **Parent** and **Children** select immediate relatives.
+- **Rename Bones → Rename Selected** shows a preview. Find and replace part of each name or add a prefix, suffix or numbering. For example, set Base Name to *Finger* and enable Number for *Finger.001*, *Finger.002* and so on. **Remap All Bones** uses the existing naming templates for the entire armature.
+- **Bone Roles** assigns Deform, Control or Helper to the selection. Auto returns to tags and naming conventions. **Deform Mesh (Active)** changes Blender’s native deformation setting on the active bone only. Rigid bone parenting works independently. **Tag All by DEF- Prefix** updates automatic tags across the whole rig.
+- **Collections & Visibility** isolates selected bones or groups, hides helpers and creates collections. **Restore Visibility** recovers the view from before isolation.
+- **Bone Inspector** selects relatives, the associated FK control or attached meshes, and edits constraint mute and influence. Selecting meshes switches to Object Mode.
+
+For FBX export, use **CATS → Import / Export → Export Deform Bones (FBX)** in Pose Mode. The exporter uses native deformation flags and can include ancestors needed to preserve the hierarchy.
 
 ---
 

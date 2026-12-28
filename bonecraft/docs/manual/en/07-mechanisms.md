@@ -40,11 +40,11 @@ Expand this shared section below **My Presets** for optional controls over manua
 
 ## Control Rigging
 
-In **Pose Mode**, select one or more unanimated bones on one editable armature. Open **BoneCraft ? Rigging ? Control Rigging** below Joint Settings. The **Pose ? Control Rigging** menu provides the same actions.
+In **Pose Mode**, select one or more unanimated bones on one editable armature. Open **BoneCraft → Rigging → Control Rigging** below Joint Settings. The **Pose → Control Rigging** menu provides the same actions.
 
-1. Choose **Create FK Controls**. Each selected bone gets a non-deforming control named `CTRL-?`. The new handles are selected. Existing pairs are skipped. Each handle follows the original joint?s parent, so rotating the shoulder carries the wrist and claw along.
+1. Choose **Create FK Controls**. Each selected bone gets a non-deforming control named `CTRL-…`. The new handles are selected. Existing pairs are skipped. Each handle follows the original joint’s parent, so rotating the shoulder carries the wrist and claw along.
 2. Turn on **In Front** to see the armature through the mesh. **Solo FK Controls** solos the BoneCraft FK collection. Other soloed collections also stay visible. Turn solo off to see the original bones again.
-3. Rotate a handle in the viewport. The original bone copies the handle?s local transform before evaluating its existing constraints. A handle can pass the joint limit while the part stops at the limit. The original mesh parenting and bone rest transforms stay in place.
+3. Rotate a handle in the viewport. The original bone copies the handle’s local transform before evaluating its existing constraints. A handle can pass the joint limit while the part stops at the limit. The original mesh parenting and bone rest transforms stay in place.
 4. Use **Select Driven Bones** to return to Joint Settings. This exits FK solo. Choose **Select Controls** to pose again. The Pose tool shelf also offers **Switch FK Selection**. Native padlocks are copied at creation. Later lock edits apply only to the bone you edit.
 5. **Change Shape** sets Ring, Box, Diamond or Globe for all selected pairs. Expand **Active Control** for the active handle alone. Pick a mesh in **Shape**, adjust **Size**, move the drawing with **Offset**, or orient it with **Rotation**. These fields leave the joint pivot alone. Set line width and the normal, selected and active colors for readability.
 6. **Remove FK Controls** transfers the current local pose back to the original bones, removes the selected links and deletes their handles. Animation, attached payloads, extra constraints or modified links can block removal. Use Undo for an immediate reversal.

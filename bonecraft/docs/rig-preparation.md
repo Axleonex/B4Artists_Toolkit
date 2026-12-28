@@ -1,6 +1,6 @@
 # BoneCraft 9.4 · Rig Preparation
 
-In **Object Mode**, select the character armature. Open **BoneCraft → Rigging → Retarget → Rig Preparation** on the left Tool Shelf (**T**) by default. If you moved the BoneCraft tab to the right, open the sidebar with **N**. The same actions are in **Object → Rig Preparation**. Use the panel to choose a motion rig and review bone assignments.
+In **Object Mode**, select the character armature. Open **Rig Builder → Retarget Animation → Rig Preparation** on the left Tool Shelf (**T**) by default. If you moved the Rig Builder tab to the right, open the sidebar with **N**. The same actions are in **Object → Rig Preparation**. Use the panel to choose a motion rig and review bone assignments.
 
 ## Make an export copy
 

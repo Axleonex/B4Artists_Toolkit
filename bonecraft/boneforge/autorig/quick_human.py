@@ -246,6 +246,8 @@ def _generate_rigify_control_rig(context, metarig):
     )
     generated_rig["boneforge_rigify_custom_shape_count"] = controller_shape_count
 
+    from boneforge.animation.rigify_enhance import after_generation
+    after_generation(generated_rig)
     return generated_rig
 
 

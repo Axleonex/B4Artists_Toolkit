@@ -134,95 +134,11 @@ def _restore_vertex_groups(mesh_obj, snapshot):
 
 
 def _populate_phase1_bookmarks(armature_obj):
-    """Create five default visibility bookmarks on the merged armature.
-
-    Bookmarks:
-        1. "All Controls" — all collections visible
-        2. "Body Only" — body collections visible, face hidden
-        3. "Face Only" — face collections visible, body hidden
-        4. "IK Controls" — only IK collection visible
-        5. "Deform Only" — only deform collections visible
-
-    Returns:
-        True if bookmarks were created, False if Phase 1 bookmarks
-        is unavailable.
-    """
-    try:
-        from boneforge.ui_panels.bookmarks import (
-            _bookmark_settings,
-            _persist_to_custom_prop,
-        )
-    except ImportError:
-        logger.info("[BoneCraft] Phase 1 bookmarks not available — skipping")
-        return False
-
-    if not hasattr(armature_obj, 'boneforge_bookmark_settings'):
-        return False
-
-    bookmark_definitions = [
-        {
-            'name': "All Controls",
-            'visibility': {name: True for name in BONE_COLLECTION_NAMES},
-        },
-        {
-            'name': "Body Only",
-            'visibility': {
-                BODY_IK_COLLECTION: True,
-                BODY_FK_COLLECTION: True,
-                BODY_DEFORM_COLLECTION: True,
-                FACE_CONTROLS_COLLECTION: False,
-                FACE_DEFORM_COLLECTION: False,
-            },
-        },
-        {
-            'name': "Face Only",
-            'visibility': {
-                BODY_IK_COLLECTION: False,
-                BODY_FK_COLLECTION: False,
-                BODY_DEFORM_COLLECTION: False,
-                FACE_CONTROLS_COLLECTION: True,
-                FACE_DEFORM_COLLECTION: True,
-            },
-        },
-        {
-            'name': "IK Controls",
-            'visibility': {
-                BODY_IK_COLLECTION: True,
-                BODY_FK_COLLECTION: False,
-                BODY_DEFORM_COLLECTION: False,
-                FACE_CONTROLS_COLLECTION: False,
-                FACE_DEFORM_COLLECTION: False,
-            },
-        },
-        {
-            'name': "Deform Only",
-            'visibility': {
-                BODY_IK_COLLECTION: False,
-                BODY_FK_COLLECTION: False,
-                BODY_DEFORM_COLLECTION: True,
-                FACE_CONTROLS_COLLECTION: False,
-                FACE_DEFORM_COLLECTION: True,
-            },
-        },
-    ]
-
-    try:
-        settings = _bookmark_settings(armature_obj)
-        for bookmark_definition in bookmark_definitions:
-            bookmark = settings.bookmarks.add()
-            bookmark.name = bookmark_definition['name']
-            write_custom_json(
-                armature_obj,
-                f"boneforge_bm_{bookmark.name}",
-                bookmark_definition['visibility'],
-            )
-
-        _persist_to_custom_prop(armature_obj)
-        return True
-
-    except (AttributeError, TypeError) as error:
-        logger.error(f"[BoneCraft] Failed to create bookmarks: {error}")
-        return False
+    """Share the same picker and bookmark format with Quick Rig."""
+    from boneforge.animation.rigify_enhance import after_generation
+    after_generation(armature_obj)
+    settings = getattr(armature_obj, "boneforge_bookmark_settings", None)
+    return bool(settings and any(b.is_set for b in settings.bookmarks))
 
 
 def _populate_phase1_collections(armature_obj):
@@ -489,8 +405,6 @@ def merge_rigs(context, session, body_result, face_result):
     else:
         integration_report['correctives'] = False
 
-    # Rigify enhancement: no explicit call needed — bone names are
-    # already Rigify-compatible, so is_rigify_human() will detect them.
     integration_report['rigify_compatible'] = True
 
     # ── Move from staging to scene collection ─────────────────

@@ -51,9 +51,11 @@ Tab names select a workspace group. Rigging, Skinning, Review, Avatar Tools and 
 | [Joint Settings](07-mechanisms.md#joint-settings) | BoneCraft → Rigging → Joint Settings |
 | [Preset Joints](07-mechanisms.md#preset-joints) | Joint Settings → Preset Joints → Apply Preset |
 | [Custom Joints](07-mechanisms.md#custom-joints) | Joint Settings → Custom Joints → Apply Constraints |
-| [Control Rigging](07-mechanisms.md#control-rigging) | BoneCraft ? Rigging ? Control Rigging ? Create FK Controls |
+| [Control Rigging](07-mechanisms.md#control-rigging) | BoneCraft → Rigging → Control Rigging → Create FK Controls |
 | [Transform Locks](07-mechanisms.md#transform-locks) | Joint Settings → Transform Locks |
-| Roles, Bone List, Bone Inspector, Collections | BoneCraft → Rigging → Bone Management |
+| [Select, rename and organize bones](05-rig-tools.md#bone-management) | BoneCraft → Rigging → Bone Management |
+| [Set up animation controls](05-rig-tools.md#generated-rig) | Rig Builder → Generated Rig |
+| [Transfer motion](05-rig-tools.md#retarget-animation) | Rig Builder → Retarget Animation |
 | Space Switch, Spline IK, Ribbon, Chain Dynamics, Set Driven Key | BoneCraft → Rigging → Advanced Rigging |
 | Rig Readme | BoneCraft → Overview → Rig Notes |
 | Hero Expression | BoneCraft → Skinning |

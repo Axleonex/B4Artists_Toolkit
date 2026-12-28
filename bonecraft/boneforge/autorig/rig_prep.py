@@ -255,22 +255,6 @@ def _button(layout, context, operator):
     draw_wrapped_operator(layout, context, operator.bl_idname, T(operator.bl_label))
 
 
-class BF_PT_RigPrep(bpy.types.Panel):
-    bl_label = " "
-    bl_idname = "BF_PT_rig_preparation"
-    bl_space_type = 'VIEW_3D'
-    bl_region_type = 'UI'
-    bl_parent_id = "BF_PT_sb_retarget"
-    bl_category = "BoneCraft"
-    bl_options = {'DEFAULT_CLOSED'}
-
-    def draw_header(self, context):
-        self.layout.label(text=T("Rig Preparation"))
-
-    def draw(self, context):
-        draw_prep(self.layout, context)
-
-
 def draw_prep(body, context):
     state = context.scene.bonecraft_prep
     target = context.active_object
@@ -349,7 +333,7 @@ def _menu(self, context):
     self.layout.menu(BF_MT_RigPrep.bl_idname, text=T("Rig Preparation"))
 
 
-_CLASSES = (BF_PG_PrepRow, BF_PG_PrepPair, BF_PG_Prep, BF_UL_PrepBones, *_OPERATORS, BF_MT_RigPrep, BF_PT_RigPrep)
+_CLASSES = (BF_PG_PrepRow, BF_PG_PrepPair, BF_PG_Prep, BF_UL_PrepBones, *_OPERATORS, BF_MT_RigPrep)
 
 
 def register():

@@ -15,6 +15,9 @@ def collections_of(arm):
 
 
 def generate_layout(arm):
+    from boneforge.animation.rigify_enhance import compatible, rig_layout
+    if compatible(arm):
+        return rig_layout(arm)
     return _layout.auto_generate_layout(collections_of(arm))
 
 

@@ -597,30 +597,13 @@ class BF_PT_sb_management(Panel):
         self.layout.label(text=T("Bone Management"))
 
     def draw(self, context):
-        from boneforge.core.helpers import draw_wrapped
-        arm = context.active_object
-        if not arm or arm.type != 'ARMATURE':
-            draw_wrapped(self.layout, context, T("Select an armature to use this."), icon='INFO')
-            return
-        from boneforge.weights.deform_control import BONEFORGE_PT_p2b_deform_control as roles
-        deform, control = roles._split_bones(arm.data)
-        self.layout.label(text=T("Deform {d} · Control {c}").format(d=len(deform), c=len(control)))
-        pb = context.active_pose_bone
-        if pb:
-            role = "DEF" if pb.bone in deform else "CTL"
-            draw_wrapped(self.layout, context, f"{pb.name} · {T(role)}", icon='BONE_DATA')
-        _draw_confession_layer(self.layout, context)
-        if not pb:
-            draw_wrapped(self.layout, context, T("Select a pose bone."), icon='INFO')
-        if context.mode == 'POSE' and roles.is_registered:
-            col = self.layout.column(align=True)
-            col.operator("boneforge.tag_deform_bones", icon='TAG')
-            col.operator("boneforge.remap_deform_names", icon='SETTINGS')
-            col.operator("boneforge.export_deform_only", icon='EXPORT')
+        from .bone_management import draw_summary
+        draw_summary(self.layout, context)
 
 
 class BF_PT_sb_quick_rig(Panel):
     """Premade Quick Rig library — Rig Builder tab."""
+    bl_options = {"DEFAULT_CLOSED"}
     bl_label       = " "
     bl_idname      = "BF_PT_sb_quick_rig"
     bl_space_type  = _SPACE
@@ -848,6 +831,7 @@ class BF_PT_sb_wizard(Panel):
 
 class BF_PT_rb_mannequin(Panel):
     """Mannequin generation — Rig Builder tab."""
+    bl_options = {"DEFAULT_CLOSED"}
     bl_label       = " "
     bl_idname      = "BF_PT_rb_mannequin"
     bl_space_type  = _SPACE
@@ -870,72 +854,121 @@ class BF_PT_rb_mannequin(Panel):
                        target=rb_draw_target(self, context))
 
 
-class BF_PT_sb_retarget(Panel):
-    """Retarget panel — autorig. Child of Setup Rigging."""
-    bl_label       = " "
-    bl_idname      = "BF_PT_sb_retarget"
-    bl_space_type  = _SPACE
-    bl_region_type = _REGION
-    bl_category    = _CAT
-    bl_parent_id   = "BF_PT_sb_setup"
-    bl_order       = 4
-    bl_options     = {'DEFAULT_CLOSED'}
-
-    def draw_header(self, context):
-        self.layout.label(text=T("Retarget"))
+class _BuilderSection:
+    bl_label = " "
+    bl_parent_id = "BF_PT_rb_setup"
+    bl_options = {'DEFAULT_CLOSED'}
 
     @classmethod
     def poll(cls, context):
-        # Show, don't hide: when the requirement fails, draw() says what to select.
         return True
 
+
+class BF_PT_sb_rigify(_BuilderSection, Panel):
+    bl_idname = "BF_PT_sb_rigify"
+    bl_order = 4
+
+    def draw_header(self, context):
+        self.layout.label(text=T("Generated Rig"))
+
     def draw(self, context):
-        if not (_active_is(context, 'ARMATURE')):
+        if not _active_is(context, 'ARMATURE'):
+            from boneforge.core import needs
+            needs.draw(self.layout, context, "Select an armature to use this.", ('ARMATURE',))
+            return
+        from boneforge.animation.rigify_enhance import draw_setup
+        draw_setup(self.layout, context)
+
+
+class BF_PT_sb_retarget(_BuilderSection, Panel):
+    bl_idname = "BF_PT_sb_retarget"
+    bl_order = 5
+
+    def draw_header(self, context):
+        self.layout.label(text=T("Retarget Animation"))
+
+    def draw(self, context):
+        if not _active_is(context, 'ARMATURE'):
             from boneforge.core import needs
             needs.draw(self.layout, context, 'Retarget needs an armature selected.', ('ARMATURE',))
             return
-        _draw_explainer(
-            self.layout, context,
-            "Remaps animation data from one armature to another.",
-            "Use when applying animations built for a different skeleton.",
-        )
-        _delegate_draw(self, context,
-                       "boneforge.autorig.retarget",
-                       "BF_PT_RetargetPanel")
+        from boneforge.core.helpers import draw_wrapped
+        draw_wrapped(self.layout, context, context.active_object.name, icon='ARMATURE_DATA')
 
 
-class BF_PT_sb_rigify(Panel):
-    """Rigify enhancement — animation. Child of Setup Rigging."""
-    bl_label       = " "
-    bl_idname      = "BF_PT_sb_rigify"
-    bl_space_type  = _SPACE
-    bl_region_type = _REGION
-    bl_category    = _CAT
-    bl_parent_id   = "BF_PT_sb_setup"
-    bl_order       = 3
-    bl_options     = {'DEFAULT_CLOSED'}
+class _RetargetSection(_BuilderSection):
+    bl_parent_id = "BF_PT_sb_retarget"
+
+
+def _retarget_ready(ui, context):
+    if not _active_is(context, 'ARMATURE'):
+        from boneforge.core import needs
+        needs.draw(ui, context, 'Retarget needs an armature selected.', ('ARMATURE',))
+        return False
+    if not hasattr(context.scene, 'boneforge_retarget_settings'):
+        ui.label(text=T("Enable Auto-Rig tools."), icon='INFO')
+        return False
+    return True
+
+
+class BF_PT_rb_import(_RetargetSection, Panel):
+    bl_idname = "BF_PT_rb_import"
+    bl_order = 1
 
     def draw_header(self, context):
-        self.layout.label(text=T("Rigify Tools"))
-
-    @classmethod
-    def poll(cls, context):
-        # Show, don't hide: when the requirement fails, draw() says what to select.
-        return True
+        self.layout.label(text=T("Import Animation"))
 
     def draw(self, context):
-        if not (_active_is(context, 'ARMATURE')):
-            from boneforge.core import needs
-            needs.draw(self.layout, context, 'Rigify Tools needs an armature selected.', ('ARMATURE',))
+        if not _retarget_ready(self.layout, context):
             return
-        _draw_explainer(
-            self.layout, context,
-            "Enhance and manage Rigify-generated control rigs.",
-            "Use after generating a Rigify rig to access BoneCraft enhancements.",
-        )
-        _delegate_draw(self, context,
-                       "boneforge.animation.rigify_enhance",
-                       "BF_PT_RigifyEnhancePanel")
+        _delegate_draw(self, context, "boneforge.autorig.retarget", "BF_PT_RetargetPanel")
+
+
+class BONEFORGE_PT_retarget_mapping(_RetargetSection, Panel):
+    bl_idname = "BONEFORGE_PT_retarget_mapping"
+    bl_order = 2
+
+    def draw_header(self, context):
+        self.layout.label(text=T("Bone Mapping"))
+
+    def draw(self, context):
+        if not _retarget_ready(self.layout, context):
+            return
+        settings = context.scene.boneforge_retarget_settings
+        if 0 <= settings.active_clip_index < len(settings.clips):
+            self.layout.operator("boneforge.retarget_auto_match", text=T("Auto-Match Bones"))
+        else:
+            self.layout.label(text=T("Import a clip first."))
+        if context.scene.boneforge_autorig_session.retarget_mappings:
+            _delegate_draw(self, context, "boneforge.autorig.retarget", "BF_PT_RetargetMappingSubPanel")
+
+
+class BF_PT_rig_preparation(_RetargetSection, Panel):
+    bl_idname = "BF_PT_rig_preparation"
+    bl_order = 3
+
+    def draw_header(self, context):
+        self.layout.label(text=T("Rig Preparation"))
+
+    def draw(self, context):
+        if not _retarget_ready(self.layout, context):
+            return
+        from boneforge.autorig.rig_prep import draw_prep
+        draw_prep(self.layout, context)
+
+
+class BF_PT_rb_preview(_RetargetSection, Panel):
+    bl_idname = "BF_PT_rb_preview"
+    bl_order = 4
+
+    def draw_header(self, context):
+        self.layout.label(text=T("Preview & Apply"))
+
+    def draw(self, context):
+        if not _retarget_ready(self.layout, context):
+            return
+        from boneforge.autorig.retarget import draw_preview
+        draw_preview(self.layout, context.scene.boneforge_retarget_settings)
 
 
 # =============================================================
@@ -1330,6 +1363,7 @@ class BF_PT_sb_collections(Panel):
     """Bone collection manager — ui_panels. Child of Review."""
     bl_label       = " "
     bl_idname      = "BF_PT_sb_collections"
+    bl_order = 4
     bl_space_type  = _SPACE
     bl_region_type = _REGION
     bl_category    = _CAT
@@ -1337,21 +1371,15 @@ class BF_PT_sb_collections(Panel):
     bl_options     = {'DEFAULT_CLOSED'}
 
     def draw_header(self, context):
-        self.layout.label(text=T("Collections"))
+        self.layout.label(text=T("Collections & Visibility"))
 
     @classmethod
     def poll(cls, context):
-        return (
-            context.active_object is not None
-            and context.active_object.type == 'ARMATURE'
-        )
+        return _active_is(context, 'ARMATURE')
 
     def draw(self, context):
-        _draw_explainer(
-            self.layout, context,
-            "Manage and toggle bone collection visibility on your armature.",
-            "Organize control, deform, and helper bone groups.",
-        )
+        from .bone_management import draw_visibility
+        draw_visibility(self.layout, context)
         _delegate_draw(self, context,
                        "boneforge.ui_panels.collection_ui",
                        "BF_PT_CollectionPanel")
@@ -1496,8 +1524,6 @@ _CLASSES = (
     BF_PT_sb_setup,
     BF_PT_sb_management,
     BF_PT_sb_advanced,
-    BF_PT_sb_retarget,
-    BF_PT_sb_rigify,
     # Skin hub — parent before children
     BF_PT_sb_skin,
     BF_PT_sb_weights,
@@ -1524,6 +1550,12 @@ RB_CLASSES = (
     BF_PT_sb_quick_rig,
     BF_PT_sb_wizard,
     BF_PT_rb_mannequin,
+    BF_PT_sb_rigify,
+    BF_PT_sb_retarget,
+    BF_PT_rb_import,
+    BONEFORGE_PT_retarget_mapping,
+    BF_PT_rig_preparation,
+    BF_PT_rb_preview,
 )
 
 
@@ -1607,8 +1639,9 @@ def register():
         bpy.utils.register_class(cls)
     for cls in _CLASSES:
         bpy.utils.register_class(cls)
-    from . import joint_presets
+    from . import joint_presets, bone_management
     joint_presets.register()
+    bone_management.register()
     from . import control_rig
     control_rig.register()
     register_rig_builder()
@@ -1621,6 +1654,8 @@ def unregister():
     from . import joint_presets
     from . import control_rig
     control_rig.unregister()
+    from . import bone_management
+    bone_management.unregister()
     joint_presets.unregister()
     for cls in reversed(_CLASSES):
         try:

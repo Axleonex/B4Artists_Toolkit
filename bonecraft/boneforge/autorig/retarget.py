@@ -24,7 +24,7 @@ from bpy.props import (
 from boneforge.i18n import T
 from mathutils import Matrix, Vector
 
-from boneforge.core import active_armature, addon_prefs
+from boneforge.core import addon_prefs
 from boneforge.autorig.constants import MIXAMO_TO_RIGIFY
 
 import logging
@@ -968,6 +968,12 @@ class BF_OT_RetargetSelectClip(bpy.types.Operator):
         return {'FINISHED'}
 
 
+def _target_rig(context):
+    """Use the rig shown in Rig Builder, independently of the CATS avatar picker."""
+    obj = context.active_object
+    return obj if obj and obj.type == 'ARMATURE' else None
+
+
 class BF_OT_RetargetAutoMatch(bpy.types.Operator):
     """Auto-match source bones to target armature."""
 
@@ -978,7 +984,7 @@ class BF_OT_RetargetAutoMatch(bpy.types.Operator):
     @classmethod
     def poll(cls, context):
         """Require an active armature and a selected clip."""
-        armature_obj = active_armature(context)
+        armature_obj = _target_rig(context)
         if armature_obj is None:
             return False
         settings = context.scene.boneforge_retarget_settings
@@ -987,7 +993,7 @@ class BF_OT_RetargetAutoMatch(bpy.types.Operator):
 
     def execute(self, context):
         """Run the bone matching cascade and populate session mappings."""
-        armature_obj = active_armature(context)
+        armature_obj = _target_rig(context)
         settings = context.scene.boneforge_retarget_settings
         session = context.scene.boneforge_autorig_session
 
@@ -1058,7 +1064,7 @@ class BF_OT_RetargetPreview(bpy.types.Operator):
     @classmethod
     def poll(cls, context):
         """Require an active armature and no preview already running."""
-        armature_obj = active_armature(context)
+        armature_obj = _target_rig(context)
         if armature_obj is None:
             return False
         settings = context.scene.boneforge_retarget_settings
@@ -1068,7 +1074,7 @@ class BF_OT_RetargetPreview(bpy.types.Operator):
         """Create a temporary retargeted action and start NLA preview."""
         settings = context.scene.boneforge_retarget_settings
         session = context.scene.boneforge_autorig_session
-        armature_obj = active_armature(context)
+        armature_obj = _target_rig(context)
 
         if not session.retarget_mappings:
             self.report({'WARNING'}, "Run auto-match first")
@@ -1152,7 +1158,7 @@ class BF_OT_RetargetStopPreview(bpy.types.Operator):
     def execute(self, context):
         """Stop playback, remove temporary NLA track, and restore state."""
         settings = context.scene.boneforge_retarget_settings
-        armature_obj = active_armature(context)
+        armature_obj = _target_rig(context)
 
         bpy.ops.screen.animation_cancel(restore_frame=True)
         _remove_preview_nla_track(armature_obj)
@@ -1176,7 +1182,7 @@ class BF_OT_RetargetApply(bpy.types.Operator):
     @classmethod
     def poll(cls, context):
         """Require an active armature with mappings and no preview running."""
-        armature_obj = active_armature(context)
+        armature_obj = _target_rig(context)
         if armature_obj is None:
             return False
         session = context.scene.boneforge_autorig_session
@@ -1186,7 +1192,7 @@ class BF_OT_RetargetApply(bpy.types.Operator):
 
     def execute(self, context):
         """Create and assign the retargeted action to the armature."""
-        armature_obj = active_armature(context)
+        armature_obj = _target_rig(context)
         session = context.scene.boneforge_autorig_session
         settings = context.scene.boneforge_retarget_settings
 
@@ -1264,7 +1270,7 @@ class BF_PT_RetargetPanel(bpy.types.Panel):
         settings = context.scene.boneforge_retarget_settings
 
         # Show a hint when no armature is active — operators need one
-        if active_armature(context) is None:
+        if _target_rig(context) is None:
             layout.label(
                 text=T("Select an armature to enable retargeting"),
                 icon='INFO',
@@ -1284,12 +1290,13 @@ class BF_PT_RetargetPanel(bpy.types.Panel):
 
         # Clip list
         if len(settings.clips) > 0:
-            self._draw_clip_list(layout, settings)
+            BF_PT_RetargetPanel._draw_clip_list(layout, settings)
         else:
             layout.label(text=T("No clips loaded"), icon='INFO')
             layout.label(text=T("Import a clip or set a library folder"))
 
-    def _draw_clip_list(self, layout, settings):
+    @staticmethod
+    def _draw_clip_list(layout, settings):
         """Draw the scrollable list of clips with selection."""
         box = layout.box()
 
@@ -1312,37 +1319,29 @@ class BF_PT_RetargetPanel(bpy.types.Panel):
             )
             select_op.clip_index = clip_index
 
-            if not is_active:
-                auto_match_op = row.operator(
-                    "boneforge.retarget_auto_match",
-                    text="", icon='AUTO',
-                )
-            else:
-                row.operator(
-                    "boneforge.retarget_auto_match",
-                    text="", icon='AUTO',
-                )
 
-        # Active clip controls
-        clip_index = settings.active_clip_index
-        if 0 <= clip_index < len(settings.clips):
-            layout.separator()
-            layout.label(text=T("Rest Pose Correction:"))
-            layout.prop(settings, "rest_pose_mode", text="")
 
-            if settings.rest_pose_mode == 'CUSTOM':
-                layout.prop(settings, "manual_offset_angle")
+def draw_preview(layout, settings):
+    if not 0 <= settings.active_clip_index < len(settings.clips):
+        layout.label(text=T("Import a clip first."))
+        return
+    layout.label(text=settings.clips[settings.active_clip_index].clip_name, icon='ACTION')
+    layout.label(text=T("Rest Pose Correction:"))
+    layout.prop(settings, "rest_pose_mode", text="")
 
-            layout.separator()
-            row = layout.row(align=True)
-            if settings.preview_active:
-                row.operator("boneforge.retarget_stop_preview",
-                             text=T("Stop Preview"), icon='PAUSE')
-            else:
-                row.operator("boneforge.retarget_preview",
-                             text=T("Preview"), icon='PLAY')
-                row.operator("boneforge.retarget_apply",
-                             text=T("Apply"), icon='ACTION')
+    if settings.rest_pose_mode == 'CUSTOM':
+        layout.prop(settings, "manual_offset_angle")
+
+    layout.separator()
+    row = layout.row(align=True)
+    if settings.preview_active:
+        row.operator("boneforge.retarget_stop_preview",
+                     text=T("Stop Preview"), icon='PAUSE')
+    else:
+        row.operator("boneforge.retarget_preview",
+                     text=T("Preview"), icon='PLAY')
+        row.operator("boneforge.retarget_apply",
+                     text=T("Apply"), icon='ACTION')
 
 
 class BF_PT_RetargetMappingSubPanel(bpy.types.Panel):
@@ -1470,7 +1469,6 @@ classes = (
     BF_OT_RetargetImportClip,
     BF_OT_RetargetAutoMatch,
     BF_OT_RetargetPreset,
-    BF_PT_RetargetMappingSubPanel,
 )
 
 

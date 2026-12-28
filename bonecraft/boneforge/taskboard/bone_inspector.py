@@ -188,6 +188,7 @@ class BONEFORGE_PT_bone_inspector(Panel):
     bl_region_type = "UI"
     bl_category    = "BoneCraft"
     bl_parent_id   = "BF_PT_sb_management"
+    bl_order = 10
     bl_options     = {'DEFAULT_CLOSED'}
 
     def draw_header(self, context):
@@ -206,16 +207,20 @@ class BONEFORGE_PT_bone_inspector(Panel):
         arm_obj  = context.active_object
         ebone    = pbone.bone
 
-        # ── Header badge ──────────────────────────────────────
-        header_row = layout.row(align=True)
-        header_row.label(text=pbone.name, icon='BONE_DATA')
-        header_row.operator(
-            "wm.context_set_string",
-            text="", icon='COPYDOWN',
-            emboss=False,
-        ).value = pbone.name
-
-        layout.separator(factor=0.4)
+        from .bone_management import button
+        from .control_rig import _pairs
+        layout.label(text=ebone.name, icon='BONE_DATA')
+        layout.operator("boneforge.bone_names", text=T("Rename Selected"))
+        row = layout.row(align=True)
+        if pbone.parent:
+            button(row, "Parent")
+        if pbone.children:
+            button(row, "Children")
+        pair = _pairs(arm_obj).get(pbone.name)
+        if pair:
+            label = "Select Controls" if pair[0] == pbone else "Select Driven Bones"
+            layout.operator("boneforge.switch_fk_selection", text=T(label))
+        button(layout, "Meshes", T("Select Attached Meshes"))
 
         # ── Section: Basics ───────────────────────────────────
         box = layout.box()
@@ -235,7 +240,8 @@ class BONEFORGE_PT_bone_inspector(Panel):
         col.label(text=f"Tail:   ({t.x:.3f}, {t.y:.3f}, {t.z:.3f})")
 
         # Roll
-        col.label(text=f"Roll:    {math.degrees(ebone.roll):.1f}°")
+        if hasattr(ebone, "roll"):
+            col.label(text=f"Roll:    {math.degrees(ebone.roll):.1f}°")
 
         # Deform flag
         col.label(
@@ -278,9 +284,8 @@ class BONEFORGE_PT_bone_inspector(Panel):
                     else:
                         sub.label(text=f"  → {tname}")
 
-                # Mute/enabled.
-                if not c.enabled:
-                    sub.label(text=T("  (muted)"))
+                sub.prop(c, "mute", text=T("Mute"))
+                sub.prop(c, "influence", text=T("Influence"))
 
         layout.separator(factor=0.2)
 

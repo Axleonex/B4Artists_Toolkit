@@ -136,10 +136,18 @@ def _load_from_custom_prop(arm_obj) -> None:
         item = settings.bookmarks.add()
         item.bm_name = entry.get("name", "Untitled")
         state = entry.get("state", {})
+        if "state" not in entry and "state_json" in entry:
+            # Legacy setup wrote every named subset as Full Rig. Rebuild only those slots.
+            try:
+                state = json.loads(entry["state_json"])
+            except (TypeError, ValueError):
+                state = {}
+            if item.bm_name in {"IK Body", "FK Body", "Face Controls", "Deform Only"} and all(state.values()):
+                state = {}
         item.state_json = json.dumps(state)
         color = entry.get("color", [0.6, 0.6, 0.6])
         item.color = color[:3]
-        item.is_set = entry.get("is_set", False)
+        item.is_set = bool(state) and entry.get("is_set", False)
 
 
 # ── Operators ───────────────────────────────────────────────────
@@ -198,10 +206,11 @@ class BF_OT_RestoreBookmark(Operator):
     bl_label = "Restore Bookmark"
     bl_options = {'REGISTER', 'UNDO'}
 
+    use_active_rig: BoolProperty(options={'HIDDEN', 'SKIP_SAVE'})
     slot_index: IntProperty(options={'HIDDEN', 'SKIP_SAVE'}, default=0)
 
     def execute(self, context):
-        arm = active_armature(context)
+        arm = context.active_object if self.use_active_rig else active_armature(context)
         if arm is None:
             self.report({'WARNING'}, "No active armature")
             return {'CANCELLED'}
@@ -224,7 +233,15 @@ class BF_OT_RestoreBookmark(Operator):
             self.report({'WARNING'}, f"Bookmark '{bm.bm_name}' has corrupted data")
             return {'CANCELLED'}
 
+        if self.use_active_rig:
+            for g in getattr(arm.data, 'collections_all', arm.data.collections):
+                if hasattr(g, 'is_solo'):
+                    g.is_solo = False
         missing = restore_visibility(arm.data, state)
+        for g in getattr(arm.data, 'collections_all', ()):
+            if g.name in missing:
+                g.is_visible = state[g.name]
+                missing.remove(g.name)
         if missing:
             names = ", ".join(missing[:3])
             suffix = f" (+{len(missing) - 3} more)" if len(missing) > 3 else ""
