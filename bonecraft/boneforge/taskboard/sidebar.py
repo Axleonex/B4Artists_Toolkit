@@ -365,6 +365,111 @@ def _draw_explainer(layout, context, line1, line2=None):
 # Shows the active avatar name; Task Board + Rig Notes are children.
 # =============================================================
 
+def _mesh_bone_selection(context):
+    meshes = [obj for obj in getattr(context, "selected_objects", ()) if obj.type == 'MESH']
+    mesh = meshes[0] if len(meshes) == 1 else None
+    bone = getattr(context, "active_pose_bone", None) if context.mode == 'POSE' else None
+    if bone and bone not in (getattr(context, "selected_pose_bones", None) or ()):
+        bone = None
+    return mesh, bone
+
+
+def _attachment_problem(mesh, bone):
+    if mesh is None:
+        return T("Select exactly one mesh.")
+    if bone is None:
+        return T("Shift-click the target bone in Pose Mode.")
+    if not mesh.is_editable:
+        return T("Select an editable mesh.")
+    rig = bone.id_data
+    if rig.data.pose_position != 'POSE':
+        return T("Switch the armature to Pose Position.")
+    ancestor = rig.parent
+    while ancestor:
+        if ancestor == mesh:
+            return T("This mesh is a parent of the armature.")
+        ancestor = ancestor.parent
+    if any(mod.type == 'ARMATURE' and mod.object == rig for mod in mesh.modifiers):
+        return T("This armature already deforms the mesh.")
+    if mesh.parent == rig and mesh.parent_type == 'BONE' and mesh.parent_bone == bone.name:
+        return T("Already attached to this bone.")
+    return None
+
+
+class BF_OT_mesh_to_bone(bpy.types.Operator):
+    bl_idname = "boneforge.mesh_to_bone"
+    bl_label = "Mesh to Bone"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def description(cls, context, properties):
+        return T("Select one mesh, then Shift-click a pose bone. Parent the mesh to that bone without moving it or adding weights.")
+
+    @classmethod
+    def poll(cls, context):
+        problem = _attachment_problem(*_mesh_bone_selection(context))
+        if problem:
+            cls.poll_message_set(problem)
+        return not problem
+
+    def execute(self, context):
+        mesh, bone = _mesh_bone_selection(context)
+        problem = _attachment_problem(mesh, bone)
+        if problem:
+            self.report({'WARNING'}, problem)
+            return {'CANCELLED'}
+
+        rig = bone.id_data
+        context.view_layer.update()
+        before = mesh.matrix_world.copy()
+        previous = (mesh.parent, mesh.parent_type, mesh.parent_bone, mesh.matrix_parent_inverse.copy())
+        try:
+            # Keep the local channels intact. Standard bone parenting uses the tail,
+            # while relative parenting uses the change from the bone's rest matrix.
+            parent_space = bone.matrix.copy()
+            if bone.bone.use_relative_parent:
+                parent_space = parent_space @ bone.bone.matrix_local.inverted()
+            else:
+                parent_space.translation = bone.tail
+            inverse = (rig.matrix_world @ parent_space).inverted() @ before @ mesh.matrix_basis.inverted()
+            mesh.parent = rig
+            mesh.parent_type = 'BONE'
+            mesh.parent_bone = bone.name
+            mesh.matrix_parent_inverse = inverse
+            context.view_layer.update()
+            if mesh.parent != rig or mesh.parent_type != 'BONE' or mesh.parent_bone != bone.name:
+                raise RuntimeError(T("Bone parenting failed."))
+            if any(abs(a - b) > 1e-5 * max(1, abs(a))
+                   for row, result in zip(before, mesh.matrix_world) for a, b in zip(row, result)):
+                raise RuntimeError(T("Could not preserve the mesh transform."))
+        except (RuntimeError, ValueError, TypeError, AttributeError) as exc:
+            mesh.parent, mesh.parent_type, mesh.parent_bone, mesh.matrix_parent_inverse = previous
+            context.view_layer.update()
+            self.report({'ERROR'}, f"{mesh.name} → {bone.name}: {exc}")
+            return {'CANCELLED'}
+
+        self.report({'INFO'}, T("Attached {mesh} to {bone}").format(mesh=mesh.name, bone=bone.name))
+        return {'FINISHED'}
+
+
+def _draw_mesh_to_bone(layout, context):
+    from boneforge.core.helpers import draw_wrapped
+    mesh, bone = _mesh_bone_selection(context)
+    column = layout.column(align=True)
+    if mesh:
+        draw_wrapped(column, context, T("Mesh · {name}").format(name=mesh.name), icon='MESH_DATA')
+    if bone:
+        draw_wrapped(column, context, T("Bone · {name}").format(name=bone.name), icon='BONE_DATA')
+    problem = _attachment_problem(mesh, bone)
+    if problem:
+        draw_wrapped(column, context, problem, icon='INFO')
+    column.operator(BF_OT_mesh_to_bone.bl_idname, text=T("Mesh to Bone"), icon='CON_CHILDOF')
+
+
+def _mesh_to_bone_menu(self, context):
+    self.layout.operator(BF_OT_mesh_to_bone.bl_idname, text=T("Mesh to Bone"), icon='CON_CHILDOF')
+
+
 class BF_PT_sb_overview(Panel):
     """BoneCraft -> Overview hub: project strip, Task Board, Rig Notes.
 
@@ -401,6 +506,7 @@ class BF_PT_sb_overview(Panel):
             icon='UNLOCKED' if locked else 'LOCKED',
         )
         button.data_path = "tool_settings.lock_object_mode"
+        _draw_mesh_to_bone(self.layout, context)
 
         if not (_avatar_armature(context) is not None):
             from boneforge.core import needs
@@ -1527,6 +1633,8 @@ def unregister_rig_builder():
 
 def register():
     from boneforge.core import needs                  # the Select button of every 'needs X' note
+    bpy.utils.register_class(BF_OT_mesh_to_bone)
+    bpy.types.VIEW3D_MT_pose.append(_mesh_to_bone_menu)
     for cls in needs.classes:
         bpy.utils.register_class(cls)
     for cls in _CLASSES:
@@ -1535,6 +1643,8 @@ def register():
 
 
 def unregister():
+    bpy.types.VIEW3D_MT_pose.remove(_mesh_to_bone_menu)
+    bpy.utils.unregister_class(BF_OT_mesh_to_bone)
     unregister_rig_builder()
     for cls in reversed(_CLASSES):
         try:
