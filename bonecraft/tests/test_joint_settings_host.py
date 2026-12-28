@@ -55,19 +55,36 @@ def check(lib):
     for state in (True, False):
         op.joint_lock(action='AXIS', channel='rotation', index=0)
         assert manual.lock_state(pair, 'rotation', 0) is state
+    assert [j._locks(p) for p in pair] == before
+    assert op.joint_cancel_locks() == {'FINISHED'}
+    assert not op.joint_apply_locks.poll()
+    assert manual.lock_state(pair, 'rotation', 0) is None
+    op.joint_lock(action='AXIS', channel='rotation', index=0)
+    assert not op.joint_apply.poll() and not op.joint_save.poll()
+    assert not op.joint_copy.poll() and not op.joint_recall.poll()
+    assert op.joint_apply_locks() == {'FINISHED'}
+    assert pb.lock_rotation[0] and other.lock_rotation[0]
+    assert not pb.constraints and not pb.bc_joint.saved
     for cmd in ('LOCK', 'UNLOCK', 'ROT', 'LOC', 'X', 'Y', 'Z'):
+        prev = [j._locks(p) for p in pair]
         op.joint_lock(action=cmd)
+        assert [j._locks(p) for p in pair] == prev
+        assert op.joint_apply_locks() == {'FINISHED'}
         for p in pair:
             assert tuple(p.lock_rotation) == tuple(cmd not in ('UNLOCK', 'ROT', a) for a in 'XYZ')
             assert tuple(p.lock_location) == (cmd not in ('LOC', 'UNLOCK'),) * 3
             assert tuple(p.lock_scale) == (cmd != 'UNLOCK',) * 3
     op.joint_lock(action='RESTORE')
+    op.joint_apply_locks()
     assert [j._locks(p) for p in pair] == before
     select(arm, pb)
     op.joint_lock(action='Y')
+    assert not op.joint_save.poll()
+    op.joint_apply_locks()
     op.joint_save(name='Locks')
     assert not manual.moving(lib.read()['Locks']['settings'])
     op.joint_lock(action='RESTORE')
+    op.joint_apply_locks()
     s = pb.bc_joint
     s.family = 'Custom'
     r = s.ranges
@@ -81,6 +98,22 @@ def check(lib):
     select(arm, pb)
     op.joint_apply()
     assert op.joint_test.poll() and len(pb.constraints) == 3
+    saved_state = s.saved
+    matrix = pb.matrix_basis.copy()
+    op.joint_lock(action='AXIS', channel='location', index=1)
+    pb.lock_scale[2] = True
+    assert manual.lock_state([pb], 'scale', 2)
+    select(arm, other)
+    assert not op.joint_apply_locks.poll()
+    select(arm, pb)
+    assert op.joint_apply_locks() == {'FINISHED'}
+    assert pb.lock_location[1] and pb.lock_scale[2]
+    assert s.saved == saved_state and len(pb.constraints) == 3
+    close(matrix, pb.matrix_basis)
+    op.joint_lock(action='UNLOCK')
+    assert not op.joint_remove.poll()
+    op.joint_cancel_locks()
+    assert pb.lock_location[1] and pb.lock_scale[2]
     assert not pb.constraints[0].use_transform_limit
     assert pb.constraints[1].use_transform_limit
     for i, axis in enumerate('XYZ'):
@@ -131,7 +164,7 @@ def check(lib):
     assert not other.constraints and tuple(other.lock_rotation) == (True, False, True)
     op.joint_remove()
     assert j._locks(other) == before[1]
-    print('PASS mixed locks, restore, XYZ stops, previews, batch safety, clipboard and JSON library')
+    print('PASS staged locks, cancel, conflicts, mixed locks, restore, XYZ stops, previews, batch safety, clipboard and JSON library')
 
 
 if __name__ == '__main__':

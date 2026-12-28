@@ -2,6 +2,17 @@
 
 _LANGS = ("es", "pt", "fr", "ja", "ko", "zh")
 _TEXT = {
+    "Preset Options": ("Opciones del preajuste", "Opções da predefinição", "Options du préréglage", "プリセットオプション", "프리셋 옵션", "预设选项"),
+    "Apply Locks": ("Aplicar bloqueos", "Aplicar travas", "Appliquer les verrous", "ロックを適用", "잠금 적용", "应用锁定"),
+    "Apply Preset": ("Aplicar preajuste", "Aplicar predefinição", "Appliquer le préréglage", "プリセットを適用", "프리셋 적용", "应用预设"),
+    "Apply Limits": ("Aplicar límites", "Aplicar limites", "Appliquer les limites", "制限を適用", "제한 적용", "应用限制"),
+    "Cancel": ("Cancelar", "Cancelar", "Annuler", "キャンセル", "취소", "取消"),
+    "Cancel Lock Edits": ("Cancelar cambios de bloqueo", "Cancelar edição de travas", "Annuler les modifications des verrous", "ロック編集を取り消す", "잠금 편집 취소", "取消锁定编辑"),
+    "Pending changes": ("Cambios pendientes", "Alterações pendentes", "Modifications en attente", "未適用の変更", "적용 대기 중", "待应用的更改"),
+    "Locks applied": ("Bloqueos aplicados", "Travas aplicadas", "Verrous appliqués", "ロック適用済み", "잠금 적용됨", "已应用锁定"),
+    "Remove Joint": ("Quitar articulación", "Remover junta", "Retirer l’articulation", "関節を削除", "관절 제거", "移除关节"),
+    "Apply or cancel lock edits first.": ("Aplica o cancela los bloqueos primero.", "Aplique ou cancele as travas primeiro.", "Appliquez ou annulez d’abord les verrous.", "先にロックの編集を適用または取り消してください。", "잠금 편집을 먼저 적용하거나 취소하세요.", "请先应用或取消锁定编辑。"),
+    "Edit a lock first.": ("Edita un bloqueo primero.", "Edite uma trava primeiro.", "Modifiez d’abord un verrou.", "先にロックを編集してください。", "잠금을 먼저 편집하세요.", "请先编辑锁定。"),
     "Use local axes for a root bone.": ("Usa ejes locales en la raíz.", "Use eixos locais na raiz.", "Utilisez les axes locaux pour la racine.", "ルートにはローカル軸を使用してください。", "루트 본에는 로컬 축을 사용하세요.", "根骨骼请使用局部轴。"),
     "Apply changes before saving.": ("Aplica los cambios antes de guardar.", "Aplique as alterações antes de salvar.", "Appliquez les modifications avant d’enregistrer.", "保存前に変更を適用してください。", "저장 전에 변경 사항을 적용하세요.", "保存前请应用更改。"),
     "Joint Settings": ("Ajustes de articulación", "Ajustes de junta", "Réglages articulaires", "関節設定", "관절 설정", "关节设置"),

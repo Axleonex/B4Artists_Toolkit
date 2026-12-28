@@ -8,7 +8,7 @@ Anim Assist, Ghost Tool and BoneCraft are independent add-ons for **Bforartists*
 | --- | --- | --- |
 | [**Anim Assist**](#anim-assist) | [12.11.3](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/anim-assist-v12.11.3/b4_anim_assist_v12.11.3.zip) | Edit keyframes, retime animation and sync lip movements to audio. |
 | [**Ghost Tool**](#ghost-tool) | [4.3.3](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/ghost-v4.3.3/b4_ghost_tool_v4.3.3.zip) | Compare poses, trace motion paths and adjust animation arcs in the viewport. |
-| [**BoneCraft**](#bonecraft) | [9.6.0](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.6.0/BoneCraft-BFA-9.6.0.zip) | Rig characters and mechanical parts, transfer animation and prepare rigs for export. |
+| [**BoneCraft**](#bonecraft) | [9.6.1](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.6.1/BoneCraft-BFA-9.6.1.zip) | Rig characters and mechanical parts, transfer animation and prepare rigs for export. |
 
 Click a version number to download the ZIP. In Bforartists, open **Edit → Preferences → Add-ons → Install from Disk** and select the ZIP.
 

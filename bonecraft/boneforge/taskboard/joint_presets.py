@@ -1,6 +1,6 @@
 """Single-bone setup tools for existing pose rigs, independent of Mechanisms.
 
-Native locks are immediate. Apply commits limits to the selected pose bones.
+Lock edits have their own apply and cancel actions, separate from presets and limits.
 """
 import json
 import math
@@ -35,6 +35,17 @@ class _Selected:
     def poll(cls, context):
         if not _selection(context):
             cls.poll_message_set(T("Select a pose bone."))
+            return False
+        return True
+
+
+class _Ready(_Selected):
+    @classmethod
+    def poll(cls, context):
+        if not super().poll(context):
+            return False
+        if manual.pending(_selection(context)):
+            cls.poll_message_set(T("Apply or cancel lock edits first."))
             return False
         return True
 
@@ -87,6 +98,7 @@ def _items(names):
 
 class BF_PG_joint(PropertyGroup):
     ranges: PointerProperty(type=manual.BF_PG_joint_ranges)
+    lock_draft: StringProperty(options={'HIDDEN'}, description="Pending lock edits for this pose bone")
     lock_backup: StringProperty(options={'HIDDEN'})
     family: EnumProperty(items=_items(("Mechanical Parts", "Human Anatomy", "Custom")), update=_defaults,
                          description="Choose the joint family")
@@ -300,10 +312,10 @@ def _remove(pb):
     s.lock_backup = ""
 
 
-class BF_OT_joint_apply(_Selected, Operator):
+class BF_OT_joint_apply(_Ready, Operator):
     bl_idname = "boneforge.joint_apply"
     bl_label = "Apply Joint"
-    bl_description = "Apply the active bone's joint settings to the selected pose bones"
+    bl_description = "Built-in presets replace locks and limits. Custom limits keep the applied locks"
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
@@ -318,7 +330,7 @@ class BF_OT_joint_apply(_Selected, Operator):
         return {'FINISHED'}
 
 
-class BF_OT_joint_remove(_Selected, Operator):
+class BF_OT_joint_remove(_Ready, Operator):
     bl_idname = "boneforge.joint_remove"
     bl_label = "Remove Joint"
     bl_description = "Remove BoneCraft joint limits from selected bones and restore their previous locks"
@@ -340,7 +352,7 @@ class BF_OT_joint_remove(_Selected, Operator):
         return {'FINISHED'}
 
 
-class BF_OT_joint_copy(_Selected, Operator):
+class BF_OT_joint_copy(_Ready, Operator):
     bl_idname = "boneforge.joint_copy"
     bl_label = "Copy Joint"
     bl_description = "Copy the active bone's joint settings, including pending edits"
@@ -360,7 +372,7 @@ class BF_OT_joint_copy(_Selected, Operator):
         return {'FINISHED'}
 
 
-class BF_OT_joint_paste(_Selected, Operator):
+class BF_OT_joint_paste(_Ready, Operator):
     bl_idname = "boneforge.joint_paste"
     bl_label = "Paste Joint"
     bl_description = "Apply copied joint settings to all selected bones on this armature"
@@ -385,7 +397,7 @@ class BF_OT_joint_paste(_Selected, Operator):
         return {'FINISHED'}
 
 
-class BF_OT_joint_test(_Selected, Operator):
+class BF_OT_joint_test(_Ready, Operator):
     bl_idname = "boneforge.joint_test"
     bl_label = "Test Joint"
     bl_description = "Preview the active joint without keyframes. Esc restores the starting pose"
@@ -497,15 +509,23 @@ ACTIONS = (
 )
 
 
+def _apply_label(s):
+    return T("Apply Limits" if s and s.family == "Custom" else "Apply Preset")
+
+
 class BF_MT_joint_presets(Menu):
     bl_label = "Joint Settings"
     bl_idname = "BF_MT_joint_presets"
 
     def draw(self, context):
+        bones = _selection(context)
         for op, label in ACTIONS:
             self.layout.operator_context = 'INVOKE_DEFAULT'
-            self.layout.operator(op.bl_idname, text=T(label))
+            text = _apply_label(bones[0].bc_joint if bones else None) if op is BF_OT_joint_apply else T(label)
+            self.layout.operator(op.bl_idname, text=text)
         self.layout.menu("BF_MT_joint_locks", text=T("Quick Locks"))
+        self.layout.operator("boneforge.joint_apply_locks", text=T("Apply Locks"))
+        self.layout.operator("boneforge.joint_cancel_locks", text=T("Cancel Lock Edits"))
         self.layout.menu("BF_MT_joint_library", text=T("My Presets"))
 
 
@@ -531,7 +551,7 @@ class BF_PT_sb_joints(Panel):
         bones = _selection(context)
         if not bones:
             draw_wrapped(layout, context, T("Select a pose bone."), icon='INFO')
-            layout.operator(BF_OT_joint_apply.bl_idname, text=T("Apply"))
+            layout.operator(BF_OT_joint_apply.bl_idname, text=_apply_label(None))
             return
         pb = bones[0]
         s = pb.bc_joint
@@ -552,16 +572,16 @@ class BF_PT_sb_joints(Panel):
             draw_wrapped(layout, context, f"{suffix} {s.axis} · {span}")
         row = layout.row(align=True)
         row.operator_context = 'INVOKE_DEFAULT'
-        row.operator(BF_OT_joint_apply.bl_idname, text=T("Update" if state else "Apply"))
+        row.operator(BF_OT_joint_apply.bl_idname, text=_apply_label(s))
         if kind != "Fixed":
             row.operator(BF_OT_joint_test.bl_idname, text=T("Test"))
         if any(b.bc_joint.saved for b in bones):
-            layout.operator(BF_OT_joint_remove.bl_idname, text=T("Remove"))
-        manual.draw_locks(layout, bones)
+            layout.operator(BF_OT_joint_remove.bl_idname, text=T("Remove Joint"))
         if kind == "Custom":
             manual.draw_ranges(layout, s)
         elif kind != "Fixed":
             _draw_options(layout, s, kind)
+        manual.draw_locks(layout, bones)
         row = layout.row(align=True)
         row.operator(BF_OT_joint_copy.bl_idname, text=T("Copy"))
         row.operator(BF_OT_joint_paste.bl_idname, text=T("Paste"))
@@ -570,7 +590,7 @@ class BF_PT_sb_joints(Panel):
 
 def _draw_options(layout, s, kind):
     header, body = layout.panel("bonecraft_joint_options", default_closed=True)
-    header.label(text=T("Options"))
+    header.label(text=T("Preset Options"))
     if not body:
         return
     if kind != 'Slider':

@@ -109,7 +109,7 @@ def merge(incoming):
 ERRORS = (OSError, ValueError, RuntimeError, OverflowError, RecursionError)
 
 
-class BF_OT_joint_save(joint._Selected, Operator):
+class BF_OT_joint_save(joint._Ready, Operator):
     bl_idname = "boneforge.joint_save"
     bl_label = "Save as Preset"
     bl_description = "Save current locks and applied or custom limits. Apply a built-in preset first to include its limits"
@@ -128,7 +128,7 @@ class BF_OT_joint_save(joint._Selected, Operator):
         return {'FINISHED'}
 
 
-class BF_OT_joint_recall(joint._Selected, Operator):
+class BF_OT_joint_recall(joint._Ready, Operator):
     bl_idname = "boneforge.joint_recall"
     bl_label = "Apply Saved Preset"
     bl_description = "Apply the stored locks and limits to selected pose bones"
@@ -145,7 +145,7 @@ class BF_OT_joint_recall(joint._Selected, Operator):
         return {'FINISHED'}
 
 
-class BF_OT_joint_manage(joint._Selected, Operator):
+class BF_OT_joint_manage(joint._Ready, Operator):
     bl_idname = "boneforge.joint_manage"
     bl_label = "My Presets"
     bl_description = "Replace this file preset from the active bone or delete it from the library"

@@ -153,16 +153,38 @@ def build(new, pb, d):
             joint._offset(new, pb, q, 'AFTER')
 
 
-def lock_state(bones, channel, index):
-    values = {getattr(pb, "lock_" + channel)[index] for pb in bones}
+def pending(bones):
+    return any(pb.bc_joint.lock_draft for pb in bones)
+
+
+def _effective(pb):
+    """Overlay only staged axes so other Item-tab edits are preserved."""
+    locks = joint._locks(pb)
+    if pb.bc_joint.lock_draft:
+        for key, value in json.loads(pb.bc_joint.lock_draft).items():
+            if isinstance(value, list):
+                for i, flag in enumerate(value):
+                    if flag is not None:
+                        locks[key][i] = flag
+            else:
+                locks[key] = value
+    return locks
+
+
+def _state(rows, channel, index):
+    values = {locks["lock_" + channel][index] for locks in rows}
     return values.pop() if len(values) == 1 else None
+
+
+def lock_state(bones, channel, index):
+    return _state(map(_effective, bones), channel, index)
 
 
 class BF_OT_joint_lock(joint._Selected, Operator):
     bl_idname = "boneforge.joint_lock"
-    bl_label = "Quick Locks"
-    bl_description = "Change native pose locks on the selection. Mixed axes lock on the first click"
-    bl_options = {'REGISTER', 'UNDO'}
+    bl_label = "Edit Transform Locks"
+    bl_description = "Stage locks for the selection. Click Apply Locks to change the bones"
+    bl_options = {'UNDO'}
 
     action: EnumProperty(items=[(k, label, label) for k, label in QUICK.items()] +
                          [('AXIS', "Axis", "Toggle one axis")], options=HIDDEN)
@@ -175,21 +197,74 @@ class BF_OT_joint_lock(joint._Selected, Operator):
         for pb in bones:
             s = pb.bc_joint
             if self.action == 'RESTORE':
-                if s.lock_backup:
-                    joint._restore(pb, json.loads(s.lock_backup))
-                    s.lock_backup = ""
-                continue
-            if not s.lock_backup:
-                s.lock_backup = json.dumps(joint._locks(pb))
-            if self.action == 'AXIS':
-                getattr(pb, "lock_" + self.channel)[self.index] = target
+                if not s.lock_backup:
+                    continue
+                draft = json.loads(s.lock_backup)
+            elif self.action == 'AXIS':
+                draft = json.loads(s.lock_draft or "{}")
+                key = "lock_" + self.channel
+                axes = draft.setdefault(key, [None] * 3)
+                axes[self.index] = None if getattr(pb, key)[self.index] == target else target
+                if all(flag is None for flag in axes):
+                    del draft[key]
             else:
-                pb.lock_scale = (self.action != 'UNLOCK',) * 3
-                pb.lock_location = (self.action not in {'LOC', 'UNLOCK'},) * 3
-                pb.lock_rotation = tuple(self.action not in {'ROT', 'UNLOCK', a} for a in joint.AXES)
-                pb.lock_rotations_4d = False
-                pb.lock_rotation_w = all(pb.lock_rotation)
+                rot = [self.action not in {'ROT', 'UNLOCK', a} for a in joint.AXES]
+                draft = dict(lock_scale=[self.action != 'UNLOCK'] * 3,
+                             lock_location=[self.action not in {'LOC', 'UNLOCK'}] * 3,
+                             lock_rotation=rot, lock_rotations_4d=False, lock_rotation_w=all(rot))
+            s.lock_draft = json.dumps(draft) if draft else ""
         return {'FINISHED'}
+
+
+class _Pending(joint._Selected):
+    @classmethod
+    def poll(cls, context):
+        if not super().poll(context):
+            return False
+        if not pending(joint._selection(context)):
+            cls.poll_message_set(T("Edit a lock first."))
+            return False
+        return True
+
+
+class BF_OT_joint_apply_locks(_Pending, Operator):
+    bl_idname = "boneforge.joint_apply_locks"
+    bl_label = "Apply Locks"
+    bl_description = "Apply pending locks on selected bones. Keep joint limits, parenting and poses unchanged"
+    bl_options = {'UNDO'}
+
+    def execute(self, context):
+        changes = [(pb, joint._locks(pb), _effective(pb))
+                   for pb in joint._selection(context) if pb.bc_joint.lock_draft]
+        for pb, before, after in changes:
+            s = pb.bc_joint
+            if not s.lock_backup and before != after:
+                s.lock_backup = json.dumps(before)
+            joint._restore(pb, after)
+            if s.lock_backup and json.loads(s.lock_backup) == after:
+                s.lock_backup = ""
+            s.lock_draft = ""
+        self.report({'INFO'}, T("Locks applied") + " · " + str(len(changes)))
+        return {'FINISHED'}
+
+
+class BF_OT_joint_cancel_locks(_Pending, Operator):
+    bl_idname = "boneforge.joint_cancel_locks"
+    bl_label = "Cancel Lock Edits"
+    bl_description = "Discard pending locks on selected bones and show their current Item tab values"
+    bl_options = {'UNDO'}
+
+    def execute(self, context):
+        for pb in joint._selection(context):
+            if pb.bc_joint.lock_draft:
+                pb.bc_joint.lock_draft = ""
+        return {'FINISHED'}
+
+
+def draw_lock_actions(layout, dirty):
+    row = layout.row(align=True)
+    row.operator(BF_OT_joint_apply_locks.bl_idname, text=T("Apply Locks"), depress=dirty)
+    row.operator(BF_OT_joint_cancel_locks.bl_idname, text=T("Cancel"))
 
 
 class BF_MT_joint_locks(Menu):
@@ -205,19 +280,24 @@ class BF_MT_joint_locks(Menu):
 
 def draw_locks(layout, bones):
     header, body = layout.panel("bc_transform_locks", default_closed=True)
-    header.label(text=T("Transform Locks"))
+    dirty = pending(bones)
+    header.label(text=T("Transform Locks"), icon='TIME' if dirty else 'NONE')
     if body is None:
         return
     body.menu("BF_MT_joint_locks", text=T("Quick Locks"))
+    rows = [_effective(pb) for pb in bones]
     col = body.column(align=True)
     for channel in LOCK_LABELS:
         row = col.row(align=True)
         row.label(text=T(LOCK_LABELS[channel]))
         for i, a in enumerate(joint.AXES):
-            state = lock_state(bones, channel, i)
+            state = _state(rows, channel, i)
             icon = 'REMOVE' if state is None else 'LOCKED' if state else 'UNLOCKED'
             op = row.operator(BF_OT_joint_lock.bl_idname, text=a, icon=icon, depress=bool(state))
             op.action, op.channel, op.index = 'AXIS', channel, i
+    if dirty:
+        body.label(text=T("Pending changes"), icon='TIME')
+    draw_lock_actions(body, dirty)
     if len(bones) > 1:
         draw_wrapped(body, bpy.context, T("Dash means mixed locks."))
 
@@ -256,4 +336,5 @@ def draw_ranges(layout, s):
             op.group, op.index = group, i
 
 
-CLASSES = (BF_PG_joint_ranges, BF_OT_joint_lock, BF_MT_joint_locks)
+CLASSES = (BF_PG_joint_ranges, BF_OT_joint_lock, BF_OT_joint_apply_locks,
+           BF_OT_joint_cancel_locks, BF_MT_joint_locks)

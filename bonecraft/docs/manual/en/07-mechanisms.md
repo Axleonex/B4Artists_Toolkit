@@ -6,29 +6,43 @@
 
 Use **BoneCraft → Rigging → Joint Settings** when the bones already exist. **Mechanisms** builds linked parts and sequences. Joint Settings lets you adjust ordinary pose bones.
 
+| Button | What changes |
+| --- | --- |
+| **Apply Preset** | The built-in joint sets both locks and limits on the selected bones. |
+| **Apply Locks** | Only pending transform locks on selected bones change. The preset above stays untouched. |
+| **Apply Limits** | Available under **Custom**. This updates motion limits and keeps each bone’s current locks. |
+
+### Change locks without applying a preset
+
+1. Select one or more bones in Pose Mode. Expand **Transform Locks**. You can leave the family picker on Mechanical Parts or Human Anatomy.
+2. Click a padlock or choose **Quick Locks**. For example, **Y Only** leaves local Y rotation free. A dash means the selected bones disagree. Clicking a mixed axis locks it for everyone in the draft.
+3. **Pending changes** means the grid shows a preview. The bone still uses its existing **Item → Transform** locks. A clock marks the fold when collapsed. Finish these edits before applying a preset, testing, removing, copying or saving a joint.
+4. Click **Apply Locks** directly under the grid, or **Cancel** to discard pending changes. Drafts stay with each bone if you change selection. Apply and Cancel affect only selected bones. Neither action adds constraints.
+5. To reverse an applied change, choose **Quick Locks → Restore** and click **Apply Locks**. This recalls the native locks from before the first manual lock change. Unlocking locks leaves any existing movement limits in place.
+
+### Apply a built-in joint
+
 1. In Pose Mode, select the bone at the pivot. Check the name. A number beside it counts additional selected bones on that armature.
 2. Pick **Mechanical Parts** (Hinge, Swivel, Slider, Fixed) or **Human Anatomy** (Elbow, Knee, Wrist, Finger). These ranges are starting points. Wrist leaves the other rotation axes free.
-3. Click **Apply**. It uses the active bone’s settings for the selection. Existing parenting, mesh weights and bone roll stay intact. Limits are measured from rest, so an existing pose outside the new range may move.
+3. Click **Apply Preset**. It uses the active bone’s settings for the selection. Existing parenting, mesh weights and bone roll stay intact. Limits are measured from rest, so an existing pose outside the new range may move.
 4. Click **Test** to sweep the active joint and return to the starting pose without adding keys. Press **Esc** to return early. Fixed holds the rest transform and has no sweep.
-5. Expand **Options** to adjust the axis, limits, direction and locks. Click **Update** after editing. **Copy** takes the current settings and **Paste** applies them to the selection.
-6. **Remove** clears the preset constraints on the selected bones and restores their previous locks. Leave generated constraint names intact so BoneCraft can identify them.
+5. Expand **Preset Options** to adjust the axis, limits, direction and locks. Click **Apply Preset** after editing. **Copy** takes the current settings and **Paste** applies them to the selection.
+6. **Remove Joint** clears the preset constraints on the selected bones and restores their previous locks. Leave generated constraint names intact so BoneCraft can identify them.
 
 **Armature axes** uses the armature’s rest axes and follows the parent as it moves. For example, choose Hinge and Y for an elbow that bends in the armature’s XZ plane. On an angled child, BoneCraft can add four rotation conversions around the limit. The constraint stack restricts the result even when individual rotation channels appear unlocked. Switch off Armature axes for bone-local motion or for an angled root without a parent. Slider needs a disconnected bone and uses its local axes.
 
-### Customize a joint
+### Customize limits
 
-1. Select one or more pose bones. **Transform Locks** reads the native Location, Rotation and Scale locks from **Item → Transform**. Click a padlock to change that axis immediately across the selection. A dash indicates mixed locks. Click once to lock that axis for everyone and again to unlock it.
-2. **Quick Locks** offers Lock All, Unlock All, Rotation Only, Location Only and X, Y or Z Only. The axis shortcuts leave just that local rotation free. **Restore** recalls each bone’s locks from before the first manual change. Unlocking keeps existing motion limits in place.
-3. Set the family to **Custom** for independent limits. To start from a built-in joint, apply it first, then switch to Custom. Otherwise Custom starts with no enabled limits. A built-in Apply or Update sets its own locks, so make individual lock changes after applying it.
-4. Expand **Rotation Limits**, **Location Limits** or **Scale Limits**. Enable the axes you want to constrain and fill in **Min** and **Max**. Equal values hold that axis still. For example, a local hinge can use **Quick Locks → Y Only**, with rotation X and Z both held at 0° and Y between −90° and 90°.
-5. Leave **Armature axes** off for local rotation. Enable it on a child for rotation around the armature’s rest axes. In that frame the limits affect the evaluated result only. Location and scale always use local axes. Location limits require a disconnected bone. In local space, **Affect Transform** also limits interactive edits.
-6. Click **Apply** or **Update** to commit limits to all selected bones. Custom preserves each bone’s locks. The play buttons test one moving axis on the active bone. **Test** previews the first moving axis. **Esc** restores the pose. These limits leave IK solver settings alone.
+1. Set the family to **Custom** for independent limits. To start from a built-in joint, apply it first, then switch to Custom. Otherwise Custom starts with no enabled limits. Apply the preset before customizing its locks.
+2. Expand **Rotation Limits**, **Location Limits** or **Scale Limits**. Enable the axes you want to constrain and fill in **Min** and **Max**. Equal values hold that axis still. For example, a local hinge can use **Quick Locks → Y Only → Apply Locks**, with rotation X and Z both held at 0° and Y between −90° and 90°.
+3. Leave **Armature axes** off for local rotation. Enable it on a child for rotation around the armature’s rest axes. In that frame the limits affect the evaluated result only. Location and scale always use local axes. Location limits require a disconnected bone. In local space, **Affect Transform** also limits interactive edits.
+4. Click **Apply Limits** to commit limits to all selected bones. Custom preserves each bone’s locks. The play buttons test one moving axis on the active bone. **Test** previews the first moving axis. **Esc** restores the pose. These limits leave IK solver settings alone.
 
 ### Reuse a joint
 
 Open **My Presets → Save as Preset**, enter a name and confirm. BoneCraft saves the active bone’s native locks and its Custom ranges or applied template as a custom joint. If you only adjusted locks on a fresh bone, saving skips the default hinge. Choose a saved name to apply it to the selection. **Copy** and **Paste** also transfer custom locks and ranges within the session.
 
-**Update** in the panel changes the rig. **My Presets → Update** replaces a named library entry with the active bone’s settings. **Delete** removes the library entry and leaves existing rigs alone. Library changes persist outside the project and are separate from pose undo.
+**My Presets → Update** replaces a named library entry with the active bone’s settings. **Delete** removes the library entry and leaves existing rigs alone. Library changes persist outside the project and are separate from pose undo.
 
 The library lives in `bonecraft/joints.json` under the Bforartists user configuration folder. **Export** writes the entire library to JSON. **Import** merges another library. A duplicate name or invalid entry cancels the import without overwriting anything.
 
