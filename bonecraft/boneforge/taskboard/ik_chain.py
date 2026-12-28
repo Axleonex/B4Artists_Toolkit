@@ -228,7 +228,7 @@ def _match(ctx, chain, parts):
     _move_to(parts["Target"], chain[-1].tail)
     if "Pole" in parts:
         from boneforge.advanced_rigging.control_layer import compute_pole_angle
-        pole = _bend(chain, parts["Slider"])
+        pole = _bend(chain, parts.get("Slider", parts["Target"]))
         _move_to(parts["Pole"], pole)
         con = parts[f"M{len(chain)-1}"].constraints[0]
         con.pole_angle = -compute_pole_angle(chain[0], chain[-1].tail, pole)
@@ -240,9 +240,10 @@ def _link(src, solver, slider, index, uid, scale=False):
     link.name = (SCALE if scale else LINK) + uid
     link.target, link.subtarget = src.id_data, solver.name
     link.owner_space = link.target_space = 'LOCAL'
-    link.influence = 0
+    link.influence = 0 if slider else 1
     src.constraints.move(len(src.constraints)-1, index)
-    _drive(link, src, slider)
+    if slider:
+        _drive(link, src, slider)
 
 
 def _drive(link, src, slider):
@@ -270,13 +271,17 @@ def _discard(arm, uid, names):
         fk._delete_bones(arm, names)
 
 
-def _make(ctx, chain):
+def _make(ctx, chain, *, switch=True, quick=False):
     arm = ctx.object
     uid = uuid4().hex[:16]
     names = [b.name for b in chain]
     width = sum(b.length for b in chain) * .23
     opts = ctx.window_manager.bc_ik_setup
-    pole = opts.pole == "ON" or (opts.pole == "AUTO" and len(chain) == 2
+    # Quick buttons always reach the selected tip with rigid links, regardless
+    # of a previous advanced operation's target, stretch or chain settings.
+    stretch = not quick and opts.stretch
+    pole_mode = "AUTO" if quick else opts.pole
+    pole = pole_mode == "ON" or (pole_mode == "AUTO" and len(chain) == 2
                                  and not any(any(b.lock_rotation) for b in chain))
     created = {}
     try:
@@ -298,7 +303,7 @@ def _make(ctx, chain):
             # Keep the switch above the span, away from the end effector.
             origin = tip + Vector((-.5, 0, .85)) * width
             origin.x += max(-width, min(width, (bones[names[0]].head.x - tip.x) * .5))
-            for role in ROLES:
+            for role in (ROLES if switch else ("Target", "Pole")):
                 if role == "Pole" and not pole:
                     continue
                 b = bones.new("CTRL-IK-" + role + "-" + names[-1])
@@ -306,8 +311,9 @@ def _make(ctx, chain):
                 b.parent, b.use_deform = parent, False
                 b.head = origin if role in ("Guide", "Slider") else tip
                 b.tail = b.head + Vector((0, width, 0))
-            bones[created["Slider"]].parent = bones[created["Guide"]]
-            if opts.stretch:
+            if switch:
+                bones[created["Slider"]].parent = bones[created["Guide"]]
+            if stretch:
                 base = bones.new("MCH-IK-Anchor")
                 base.head = bones[names[0]].head
                 base.tail = base.head + Vector((0, width, 0))
@@ -330,31 +336,36 @@ def _make(ctx, chain):
                 pb.hide = role.startswith("M")
             else:
                 pb.bone.hide = role.startswith("M")
-        guide, slider = parts["Guide"], parts["Slider"]
-        _style(guide, _rail(), 1, (.72, .90, 1.0))
-        guide.bone.hide_select = True
-        guide.lock_location = (True,) * 3
-        _style(slider, fk._widget("Box"), .085, (1, .39, .12))
-        slider.lock_location, slider[WIDTH] = (False, True, True), width
-        stop = slider.constraints.new('LIMIT_LOCATION')
-        stop.owner_space, stop.use_transform_limit = 'LOCAL', True
-        stop.use_min_x = stop.use_max_x = True
-        stop.max_x = width
+        slider = None
+        if switch:
+            guide, slider = parts["Guide"], parts["Slider"]
+            _style(guide, _rail(), 1, (.72, .90, 1.0))
+            guide.bone.hide_select = True
+            guide.lock_location = (True,) * 3
+            _style(slider, fk._widget("Box"), .085, (1, .39, .12))
+            slider.lock_location, slider[WIDTH] = (False, True, True), width
+            stop = slider.constraints.new('LIMIT_LOCATION')
+            stop.owner_space, stop.use_transform_limit = 'LOCAL', True
+            stop.use_min_x = stop.use_max_x = True
+            stop.max_x = width
         _style(parts["Target"], fk._widget("Globe"), .22, (.12, .98, .65))
         if pole:
             _style(parts["Pole"], fk._widget("Diamond"), .15, (1, .64, .13))
-        _tune(parts, opts)
+        if switch:
+            _tune(parts, opts)
+        else:
+            parts["Target"][SOLO] = True
         chain = [arm.pose.bones[n] for n in names]
         for i, src in enumerate(chain):
             solver = parts[f"M{i}"]
             solver.rotation_mode = src.rotation_mode
             solver.matrix_basis = arm.convert_space(pose_bone=src, matrix=src.matrix,
                                                     from_space='POSE', to_space='LOCAL')
-            if opts.limits:
+            if quick or opts.limits:
                 _solve_axes(src, solver)
-            if opts.stretch:
+            if stretch:
                 solver.ik_stretch = opts.amount
-        if opts.stretch:
+        if stretch:
             cap = parts["Target"].constraints.new("LIMIT_DISTANCE")
             cap.name = "BC Reach"
             cap.target, cap.subtarget = arm, parts["Mount"].name
@@ -364,20 +375,20 @@ def _make(ctx, chain):
         ctx.view_layer.update()
         ik = parts[f"M{len(chain)-1}"].constraints.new('IK')
         ik.target, ik.subtarget = arm, parts["Target"].name
-        ik.chain_count, ik.use_stretch, ik.use_tail = len(chain), opts.stretch, True
+        ik.chain_count, ik.use_stretch, ik.use_tail = len(chain), stretch, True
         if pole:
             ik.pole_target, ik.pole_subtarget = arm, parts["Pole"].name
         _match(ctx, chain, parts)
-        if opts.endpoint == "CURSOR":
+        if not quick and opts.endpoint == "CURSOR":
             _move_to(parts["Target"], arm.matrix_world.inverted_safe() @ ctx.scene.cursor.location)
-        elif opts.endpoint == "POINT":
+        elif not quick and opts.endpoint == "POINT":
             _move_to(parts["Target"], Vector(opts.position))
         pairs = fk._pairs(arm)
         for i, src in enumerate(chain):
             src[ID] = uid
             index = int(src.name in pairs)
             _link(src, parts[f"M{i}"], slider, index, uid)
-            if opts.stretch:
+            if stretch:
                 _link(src, parts[f"M{i}"], slider, index+1, uid, scale=True)
                 if opts.volume:
                     volume = src.constraints.new("MAINTAIN_VOLUME")
@@ -388,7 +399,7 @@ def _make(ctx, chain):
                     _drive(volume, src, slider)
         arm.update_tag()
         ctx.view_layer.update()
-        fk._select(arm, [slider.name])
+        fk._select(arm, [slider.name if switch else parts["Target"].name])
     except Exception:
         _discard(arm, uid, list(created.values()))
         fk._select(arm, names)
@@ -423,6 +434,124 @@ def _problem(ctx, chain):
     return None
 
 
+SOLO = "_bc_target_only"
+SOLO_ACTIONS = {"Target", "Pole", "Remove", "Refresh", "Recalc", "Plus", "Minus", "Flip", "Reset"}
+
+
+def _quick_sources(ctx):
+    """One selected tip implies its parent. Multiple picks specify the exact span."""
+    if not fk._editable(ctx):
+        return []
+    pairs = fk._pairs(ctx.object)
+    selected = [pairs.get(b.name, (b,))[0] for b in _selection(ctx)]
+    chain = sorted(set(selected), key=lambda b: len(b.parent_recursive))
+    if len(chain) == 1 and chain[0].parent and len(selected) == 1:
+        chain.insert(0, chain[0].parent)
+    if len(chain) < 2 or any(b.parent != a for a, b in zip(chain, chain[1:])):
+        return []
+    return chain
+
+
+def _quick_problem(ctx, chain, combined):
+    if not fk._editable(ctx):
+        return "Use one editable, single-user armature in Pose Mode."
+    if not chain:
+        return "Select an end bone with a parent or select consecutive bones."
+    why = _problem(ctx, chain)
+    if why:
+        return why
+    arm = ctx.object
+    group = arm.data.collections.get("BoneCraft FK")
+    if combined and group and not fk._visible(group):
+        return "Show and unlock the target bones first."
+    pairs = fk._pairs(arm)
+    for b in chain:
+        pair = pairs.get(b.name)
+        if not pair and any(c.name.startswith(fk._LINK) for c in b.constraints):
+            return INVALID
+        if pair:
+            ctrl, link = pair[1:]
+            if link.mute or link.influence != 1 or ctrl.constraints or link.mix_mode != 'REPLACE':
+                return INVALID
+            if combined and (getattr(ctrl, "hide", ctrl.bone.hide) or ctrl.bone.hide_select):
+                return "Show and unlock the target bones first."
+    return None
+
+
+def _quick_create(ctx, combined):
+    arm = ctx.object
+    chain = _quick_sources(ctx)
+    why = _quick_problem(ctx, chain, combined)
+    if why:
+        raise ValueError(T(why))
+    original = [b.name for b in _selection(ctx)]
+    names = [p.name for p in chain]
+    pairs = fk._pairs(arm)
+    missing = [n for n in names if n not in pairs] if combined else []
+    had_fk = arm.data.collections.get("BoneCraft FK") is not None
+    had_ik = arm.data.collections.get(GROUP) is not None
+    added = []
+    try:
+        if missing:
+            fk._build(arm, missing)
+            added = missing
+            ctx.view_layer.update()
+        _make(ctx, [arm.pose.bones[n] for n in names], switch=combined, quick=True)
+    except Exception:
+        # Edit mode invalidates pose references. Roll back only links from this click.
+        if added:
+            pairs = fk._pairs(arm)
+            drop = []
+            for name in added:
+                src, ctrl, link = pairs[name]
+                drop.append(ctrl.name)
+                src.constraints.remove(link)
+            fk._delete_bones(arm, drop)
+        for group_name, existed in (("BoneCraft FK", had_fk), (GROUP, had_ik)):
+            group = arm.data.collections.get(group_name)
+            if not existed and group and not group.bones and not group.children:
+                arm.data.collections.remove(group)
+        fk._select(arm, original)
+        raise
+    return names
+
+
+class _QuickHandle(fk._TranslatedTip):
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        why = _quick_problem(context, _quick_sources(context), cls.combined)
+        if why:
+            cls.poll_message_set(T(why))
+        return not why
+
+    def execute(self, context):
+        try:
+            names = _quick_create(context, self.combined)
+        except (RuntimeError, ValueError, KeyError) as exc:
+            self.report({'WARNING'}, str(exc))
+            return {'CANCELLED'}
+        if self.combined and fk._direct(context):
+            context.window_manager.bc_handles.method = "Create Control Bones"
+        self.report({'INFO'}, f"{T(self.bl_label)} · {names[0]} → {names[-1]}")
+        return {'FINISHED'}
+
+
+class BF_OT_add_ik_handle(_QuickHandle, Operator):
+    bl_idname = "boneforge.add_ik_handle"
+    bl_label = "Add IK Handle"
+    bl_description = "Move the tip with one target. Select a chain or just the last bone for two joints"
+    combined = False
+
+
+class BF_OT_add_ik_fk_handles(_QuickHandle, Operator):
+    bl_idname = "boneforge.add_ik_fk_handles"
+    bl_label = "Add IK/FK Handles"
+    bl_description = "Create missing FK handles, an IK target and a switch. Start in FK"
+    combined = True
+
+
 class BF_OT_create_ik_chain(fk._TranslatedTip, Operator):
     bl_idname = "boneforge.create_ik_chain"
     bl_label = "Create IK/FK"
@@ -445,7 +574,9 @@ class BF_OT_create_ik_chain(fk._TranslatedTip, Operator):
 
 
 def _safe(arm, uid, chain, parts, baking=False):
-    expected = {"Target", "Slider", "Guide"} | {f"M{i}" for i in range(len(chain))}
+    expected = {"Target"} | {f"M{i}" for i in range(len(chain))}
+    if not (parts.get("Target") and parts["Target"].get(SOLO)):
+        expected.update(("Slider", "Guide"))
     if (len(chain) < 2 or set(parts) - {"Pole", "Mount"} != expected
             or any(p.parent != prev for prev, p in zip(chain, chain[1:]))):
         return False
@@ -531,6 +662,10 @@ class BF_OT_ik_chain_action(Operator):
 
     @classmethod
     def description(cls, context, properties):
+        if properties.action == "Remove" and (uid := _active(context)):
+            _, parts = _parts(context.object, uid)
+            if parts.get("Target") and parts["Target"].get(SOLO):
+                return T("Remove IK Handle")
         tips = {"Snap": "Copy the IK rotations to FK and switch to FK",
                 "Remove": "Return to FK and remove this chain's IK helpers",
                 "Match": "Move the target to the current tip in FK",
@@ -548,11 +683,15 @@ class BF_OT_ik_chain_action(Operator):
         arm, uid = context.object, _active(context)
         chain, parts = _parts(arm, uid)
         k = self.action
-        if not chain or not {"Slider", "Target"} <= parts.keys() or (k == "Pole" and k not in parts):
+        solo = parts.get("Target") and parts["Target"].get(SOLO)
+        if solo and k not in SOLO_ACTIONS:
+            self.report({'WARNING'}, T("This handle uses IK only."))
+            return {'CANCELLED'}
+        if not chain or "Target" not in parts or (k == "Pole" and k not in parts):
             self.report({'WARNING'}, T(BUSY))
             return {'CANCELLED'}
-        slider = parts["Slider"]
-        if not slider.get(WIDTH):
+        slider = parts["Target"] if solo else parts.get("Slider")
+        if not slider or (not solo and not slider.get(WIDTH)):
             self.report({'WARNING'}, T(BUSY))
             return {'CANCELLED'}
         if k == "Remove":
@@ -643,6 +782,14 @@ def _action(layout, k):
     layout.operator(BF_OT_ik_chain_action.bl_idname, text=T(ACTIONS[k])).action = k
 
 
+def _solo_controls(layout, parts):
+    _action(layout, "Target")
+    if "Pole" in parts:
+        _action(layout, "Pole")
+    _action(layout, "Refresh")
+    layout.operator(BF_OT_ik_chain_action.bl_idname, text=T("Remove IK Handle")).action = "Remove"
+
+
 class BF_PT_sb_ik_chain(Panel):
     bl_idname = "BF_PT_sb_ik_chain"
     bl_label = " "
@@ -670,6 +817,10 @@ class BF_PT_sb_ik_chain(Panel):
             layout.operator(BF_OT_create_ik_chain.bl_idname, text=T("Create IK/FK"))
             return
         chain, parts = _parts(context.object, uid)
+        if chain and parts.get("Target") and parts["Target"].get(SOLO):
+            draw_wrapped(layout, context, chain[0].name + " → " + chain[-1].name)
+            _solo_controls(layout, parts)
+            return
         if not chain or "Slider" not in parts or not parts["Slider"].get(WIDTH) or "Target" not in parts:
             draw_wrapped(layout, context, T(BUSY))
             return
@@ -720,6 +871,9 @@ class BF_MT_ik_chain(Menu):
         uid = _active(context)
         if uid:
             _, parts = _parts(context.object, uid)
+            if parts.get("Target") and parts["Target"].get(SOLO):
+                _solo_controls(self.layout, parts)
+                return
             for k in ACTIONS:
                 if k != "Pole" or k in parts:
                     _action(self.layout, k)
@@ -730,13 +884,17 @@ def _menu(self, context):
 
 
 def _shelf(self, context):
-    if _active(context):
+    uid = _active(context)
+    if uid:
+        _, parts = _parts(context.object, uid)
+        if "Slider" not in parts:
+            return
         from boneforge.core.access import draw_entries
         draw_entries(self.layout, context, [(BF_OT_ik_chain_action.bl_idname, k, icon, {"action": k})
                                            for k, icon in (("FK", "BONE_DATA"), ("IK", "CON_KINEMATIC"))])
 
 
-_CLASSES = (BF_OT_create_ik_chain, BF_OT_ik_chain_action, BF_MT_ik_chain, BF_PT_sb_ik_chain)
+_CLASSES = (BF_OT_add_ik_handle, BF_OT_add_ik_fk_handles, BF_OT_create_ik_chain, BF_OT_ik_chain_action, BF_MT_ik_chain, BF_PT_sb_ik_chain)
 
 
 def register():

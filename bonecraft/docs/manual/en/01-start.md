@@ -51,7 +51,7 @@ Tab names select a workspace group. Rigging, Skinning, Review, Avatar Tools and 
 | [Add Joint Constraints](07-mechanisms.md#add-joint-constraints) | BoneCraft → Rigging → Add Joint Constraints |
 | [Preset Joints](07-mechanisms.md#preset-joints) | Add Joint Constraints → Preset Joints → Apply Preset |
 | [Custom Joints](07-mechanisms.md#custom-joints) | Add Joint Constraints → Custom Joints → Apply Constraints |
-| [Add Rig Handles](07-mechanisms.md#add-rig-handles) | BoneCraft → Rigging → Add Rig Handles → Create Control Bones → Create FK Controls |
+| [Add Rig Handles](07-mechanisms.md#add-rig-handles) | BoneCraft → Rigging → Add Rig Handles → Add FK Handle, Add IK Handle or Add IK/FK Handles |
 | [Shape Library](07-mechanisms.md#shape-library) | Add Rig Handles → Shape Library |
 | [Bake Rig](07-mechanisms.md#bake-rig) | Add Rig Handles → Bake Rig |
 | [Orient Rig](07-mechanisms.md#orient-rig) | Bone Management → Orient Rig |

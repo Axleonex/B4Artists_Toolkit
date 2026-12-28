@@ -2,6 +2,14 @@
 
 _LANGS = ("es", "pt", "fr", "ja", "ko", "zh")
 _TEXT = {
+    "Add FK Handle": ("Añadir control FK", "Adicionar controle FK", "Ajouter un contrôle FK", "FKハンドルを追加", "FK 핸들 추가", "添加 FK 控制器"),
+    "Add IK Handle": ("Añadir control IK", "Adicionar controle IK", "Ajouter un contrôle IK", "IKハンドルを追加", "IK 핸들 추가", "添加 IK 控制器"),
+    "Add IK/FK Handles": ("Añadir controles IK/FK", "Adicionar controles IK/FK", "Ajouter les contrôles IK/FK", "IK/FKハンドルを追加", "IK/FK 핸들 추가", "添加 IK/FK 控制器"),
+    "Remove IK Handle": ("Quitar control IK", "Remover controle IK", "Retirer le contrôle IK", "IKハンドルを削除", "IK 핸들 제거", "移除 IK 控制器"),
+    "This handle uses IK only.": ("Este control solo usa IK.", "Este controle usa apenas IK.", "Ce contrôle utilise uniquement l’IK.", "このハンドルはIK専用です。", "이 핸들은 IK 전용입니다.", "此控制器仅使用 IK。"),
+    "Select an end bone with a parent or select consecutive bones.": ("Elige el último hueso con padre o varios consecutivos.", "Selecione o osso final com pai ou ossos consecutivos.", "Sélectionnez un os final avec parent ou des os consécutifs.", "親のある末端ボーンか連続するボーンを選択。", "부모가 있는 끝 본이나 연속된 본을 선택하세요.", "请选择有父级的末端骨骼或连续骨骼。"),
+    "Move the tip with one target. Select a chain or just the last bone for two joints": ("Mueve el extremo con un objetivo. Elige una cadena o el último hueso para dos articulaciones.", "Mova a ponta com um alvo. Selecione a cadeia ou o último osso para duas juntas.", "Déplacez le bout avec une cible. Sélectionnez une chaîne ou le dernier os pour deux articulations.", "ターゲットで先端を移動。チェーンか、2関節なら最後のボーンだけを選択。", "타깃으로 끝을 움직입니다. 체인이나 두 관절의 마지막 본을 선택하세요.", "用目标移动末端。选择一条骨链，或只选末端以控制两个关节。"),
+    "Create missing FK handles, an IK target and a switch. Start in FK": ("Crea controles FK faltantes, un objetivo IK y un selector. Empieza en FK.", "Cria controles FK ausentes, alvo IK e seletor. Começa em FK.", "Crée les contrôles FK manquants, une cible IK et un sélecteur. Démarre en FK.", "不足するFKハンドル、IKターゲット、スイッチを作成し、FKで開始。", "누락된 FK 핸들, IK 타깃과 스위치를 만들고 FK로 시작합니다.", "补齐 FK 控制器，创建 IK 目标与开关。初始为 FK。"),
     "Shape Library": ('Biblioteca de formas', 'Biblioteca de formas', 'Bibliothèque de formes', 'シェイプライブラリ', '모양 라이브러리', '形状库'),
     "Save Active Shape": ('Guardar forma activa', 'Salvar forma ativa', 'Enregistrer la forme', 'アクティブ形状を保存', '활성 모양 저장', '保存活动形状'),
     "Match Active": ('Igualar al activo', 'Igualar ao ativo', 'Copier l’actif', 'アクティブに合わせる', '활성 항목에 맞춤', '匹配活动项'),

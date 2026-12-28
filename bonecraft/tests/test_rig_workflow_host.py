@@ -8,6 +8,65 @@ from mathutils import Vector
 from test_joint_presets_host import RecordingLayout
 
 
+def check_quick(arm, ctx, op, fk, ik):
+    buttons = ["boneforge.create_fk_controls", "boneforge.add_ik_handle",
+               "boneforge.add_ik_fk_handles"]
+    for name in ("BF_PT_sb_control_rig", "BF_PT_sb_control_rig_Prop", "BF_MT_control_rig"):
+        layout = RecordingLayout()
+        getattr(bpy.types, name).draw(SimpleNamespace(layout=layout), ctx)
+        assert layout.buttons[:3] == buttons, (name, layout.buttons)
+    fk._select(arm, ["Bone"])
+    assert not op.add_ik_handle.poll() and not op.add_ik_fk_handles.poll()
+    fk._select(arm, ["Tip"])
+    opts = ctx.window_manager.bc_ik_setup
+    opts.parents, opts.count, opts.endpoint, opts.stretch = True, 5, "HEAD", True
+    assert op.add_ik_handle() == {'FINISHED'}
+    uid = ik._active(ctx)
+    chain, parts = ik._parts(arm, uid)
+    assert set(parts) == {"Target", "Pole", "M0", "M1"}
+    assert ctx.active_pose_bone == parts["Target"]
+    assert not arm.animation_data or not arm.animation_data.drivers
+    assert not op.add_ik_handle.poll()
+    parts["Target"].location += Vector((-.32, 0, .33))
+    ctx.view_layer.update()
+    assert (chain[-1].tail-parts["Target"].head).length < .001
+    assert op.ik_chain_action(action="Refresh") == {'FINISHED'}
+    assert op.ik_chain_action(action="FK") == {'CANCELLED'}
+    assert op.ik_chain_action(action="Remove") == {'FINISHED'}
+    assert len(arm.pose.bones) == 2 and not fk._pairs(arm)
+    assert (opts.parents,opts.count,opts.endpoint,opts.stretch) == (True,5,"HEAD",True)
+    opts.parents, opts.count, opts.endpoint, opts.stretch = False, 2, "TAIL", False
+    print("PASS three quick buttons, selected tip, target motion and removal without a switch")
+    fk._select(arm, ["Tip"])
+    assert op.create_fk_controls() == {'FINISHED'}
+    ctrl_name = ctx.active_pose_bone.name
+    tag = ctx.active_pose_bone[fk._TAG]
+    setup = ik._match
+    def fail_setup(*args):
+        raise ValueError("Simulated IK setup failure")
+    ik._match = fail_setup
+    try:
+        assert op.add_ik_fk_handles() == {'CANCELLED'}
+        assert len(arm.pose.bones) == 3
+        assert ctx.active_pose_bone.name == ctrl_name
+        assert ctx.active_pose_bone[fk._TAG] == tag
+        assert len(fk._pairs(arm)) == 2
+    finally:
+        ik._match = setup
+    assert op.add_ik_fk_handles() == {'FINISHED'}
+    uid = ik._active(ctx)
+    chain, parts = ik._parts(arm, uid)
+    assert len(fk._pairs(arm)) == 4 and arm.pose.bones[ctrl_name][fk._TAG] == tag
+    assert ctx.active_pose_bone == parts["Slider"] and parts["Slider"].location.x == 0
+    assert not op.add_ik_fk_handles.poll()
+    for action in ("IK", "FK", "Remove"):
+        assert op.ik_chain_action(action=action) == {'FINISHED'}
+    assert op.remove_fk_controls() == {'FINISHED'}
+    assert len(arm.pose.bones) == 2
+    fk._select(arm, ["Bone","Tip"])
+    print("PASS partial FK reuse, rollback, IK/FK switching and cleanup")
+
+
 def run():
     from boneforge.taskboard import handle_library as library, control_rig as fk, ik_chain as ik
     ctx, op = bpy.context, bpy.ops.boneforge
@@ -21,6 +80,7 @@ def run():
     bpy.ops.object.mode_set(mode='POSE')
     fk._select(arm, ['Bone', 'Tip'])
     opts = ctx.window_manager.bc_ik_setup
+    check_quick(arm, ctx, op, fk, ik)
     assert op.create_fk_controls() == {'FINISHED'}
     for k in ("LARGER", "SMALLER", "SIZE", "MATCH", "FIT", "RESET"):
         assert op.handle_style(action=k) == {'FINISHED'}

@@ -220,7 +220,7 @@ class _TranslatedTip:
 
 class BF_OT_create_fk(_TranslatedTip, Operator):
     bl_idname = "boneforge.create_fk_controls"
-    bl_label = "Create FK Controls"
+    bl_label = "Add FK Handle"
     bl_description = "Add a non-deforming handle to each selected bone and keep its joint limits"
     bl_options = {'REGISTER', 'UNDO'}
 
@@ -255,7 +255,9 @@ class BF_OT_create_fk(_TranslatedTip, Operator):
             self.report({'WARNING'}, T("Show and unlock the target bones first."))
             return {'CANCELLED'}
         _build(arm, names)
-        self.report({'INFO'}, f"{T('Create FK Controls')} · {len(names)}")
+        if _direct(context):
+            context.window_manager.bc_handles.method = "Create Control Bones"
+        self.report({'INFO'}, f"{T('Add FK Handle')} · {len(names)}")
         return {'FINISHED'}
 
 
@@ -601,14 +603,26 @@ class BF_OT_remove_fk(_HasControls, Operator):
         return {'FINISHED'}
 
 
+_QUICK = (
+    (BF_OT_create_fk.bl_idname, "Add FK Handle", "BONE_DATA"),
+    ("boneforge.add_ik_handle", "Add IK Handle", "CON_KINEMATIC"),
+    ("boneforge.add_ik_fk_handles", "Add IK/FK Handles", "ARMATURE_DATA"),
+)
+
+
 def _shelf(self, context):
     from boneforge.core.access import draw_entries
-    draw_entries(self.layout, context, [(BF_OT_switch_fk.bl_idname, "Switch FK Selection", 'ARROW_LEFTRIGHT', None)])
+    draw_entries(self.layout, context, [(op, label, icon, None) for op, label, icon in _QUICK] +
+                 [(BF_OT_switch_fk.bl_idname, "Switch FK Selection", 'ARROW_LEFTRIGHT', None)])
+
+
+def _quick_buttons(layout):
+    for op, label, icon in _QUICK:
+        layout.operator(op, text=T(label), icon=icon)
 
 
 def _actions(layout):
     layout.operator(BF_OT_switch_fk.bl_idname, text=T("Switch FK Selection"))
-    layout.operator(BF_OT_create_fk.bl_idname, text=T("Create FK Controls"), icon='BONE_DATA')
     layout.operator_menu_enum(BF_OT_control_shape.bl_idname, "shape", text=T("Change Shape"))
     layout.operator(BF_OT_remove_fk.bl_idname, text=T("Remove FK Controls"), icon='X')
 
@@ -617,6 +631,8 @@ class BF_MT_control_rig(Menu):
     bl_label = "Add Rig Handles"
 
     def draw(self, context):
+        _quick_buttons(self.layout)
+        self.layout.separator()
         self.layout.prop(context.window_manager.bc_handles, "method", text=T("Creation Method"))
         _actions(self.layout)
         self.layout.operator("boneforge.auto_handles", text=T("Generate Control Rig"))
@@ -648,6 +664,25 @@ class BF_PT_sb_control_rig(Panel):
         if _shape_owner(context):
             layout.operator("boneforge.finish_shape", text=T("Finish Shape"), icon='CHECKMARK')
             return
+        from . import ik_chain
+        _quick_buttons(layout.column(align=True))
+        chain = ik_chain._quick_sources(context)
+        uid = ik_chain._active(context)
+        if uid:
+            _, parts = ik_chain._parts(context.object, uid)
+            if parts.get("Target") and parts["Target"].get(ik_chain.SOLO):
+                ik_chain._solo_controls(layout, parts)
+            elif "Slider" in parts:
+                row = layout.row(align=True)
+                ik_chain._action(row, "FK")
+                ik_chain._action(row, "IK")
+                ik_chain._action(layout, "Slider")
+                ik_chain._action(layout, "Remove")
+        elif chain:
+            draw_wrapped(layout, context, f"IK · {chain[0].name} → {chain[-1].name} ({len(chain)})")
+        elif _editable(context):
+            draw_wrapped(layout, context, T("Select an end bone with a parent or select consecutive bones."))
+        layout.separator()
         opts = context.window_manager.bc_handles
         layout.prop(opts, "method", text="")
         auto = opts.method == "Auto Control Rig"
@@ -673,8 +708,6 @@ class BF_PT_sb_control_rig(Panel):
         name = f"{active[1].name} → {active[0].name}" if active and not direct else bones[0].name
         draw_wrapped(layout, context, name + (f" (+{len(bones)-1})" if len(bones) > 1 else ""), icon='BONE_DATA')
         if not direct:
-            if not auto and any(pb.name not in pairs for pb in bones):
-                layout.operator(BF_OT_create_fk.bl_idname, text=T("Create FK Controls"), icon='BONE_DATA')
             if not any(pb.name in pairs for pb in bones):
                 return
             label = "Select Driven Bones" if active and active[1] == bones[0] else "Select Controls"

@@ -48,10 +48,22 @@ Expand this shared section below **My Presets** for optional controls over manua
 
 ## Add Rig Handles
 
-Open **BoneCraft → Rigging → Add Rig Handles** in Pose Mode. Pick the creation method at the top. **Pose → Add Rig Handles** also provides the actions.
+In Pose Mode, select the bones you want to control. Open **BoneCraft → Rigging → Add Rig Handles** or **Pose → Add Rig Handles**.
+
+| Button | Result |
+| --- | --- |
+| **Add FK Handle** | Adds a rotation handle to each selected bone and selects the new handles. Existing FK pairs are skipped. |
+| **Add IK Handle** | Selects a movable target at the tip. Press **G** to move it. IK starts active without a switch. |
+| **Add IK/FK Handles** | Adds missing FK controls, reuses existing BoneCraft FK handles and selects a switch. Start in FK. Click **IK** or slide the switch to IK, then move the target. |
+
+For IK, select consecutive bones to control exactly that span. Selecting only the last bone includes its immediate parent. Check the two names and bone count displayed below the buttons. On the test arm use **Bone.003** through **Bone.006** for the claw hub. The quick buttons respect supported joint limits, use rigid links and add a bend guide for freely rotating two-bone chains. Choose **IK/FK Creator** for custom target placement, stretch or other advanced options.
+
+Use **Remove IK Handle** for target-only IK. For the combined mode, **Remove IK/FK** leaves the FK handles in place. Use **Remove FK Controls** to remove those too. If you have animated the controls, use **Bake Rig** first.
+
+The menu below the quick buttons offers three workflows.
 
 - **Shape Existing Bones** changes the drawing on the selected bones. Use **Change Shape** or **Custom Shapes**. **Clear Shape** returns to the ordinary bone display. No extra bones, constraints or mesh links are created. Use Undo to restore a previous custom drawing.
-- **Create Control Bones** is the default. Select unanimated joints and click **Create FK Controls** for separate handles. This keeps the original joint constraints in place.
+- **Create Control Bones** is the default. Select unanimated joints and click **Add FK Handle** for separate handles. This keeps the original joint constraints in place.
 - **Auto Control Rig** creates FK handles across the entire armature or only the selected bones. Use **IK/FK Creator** separately if you need an IK target.
 
 ### Auto Control Rig
@@ -74,7 +86,7 @@ The generator skips animated bones, recognized helpers, IK chains and bones alre
 
 ### Create Control Bones
 
-1. Choose **Create FK Controls**. Each selected bone gets a non-deforming control named `CTRL-…`. The new handles are selected. Existing pairs are skipped. Each handle follows the original joint’s parent, so rotating the shoulder carries the wrist and claw along.
+1. Choose **Add FK Handle**. Each selected bone gets a non-deforming control named `CTRL-…`. The new handles are selected. Existing pairs are skipped. Each handle follows the original joint’s parent, so rotating the shoulder carries the wrist and claw along.
 2. Turn on **In Front** to see the armature through the mesh. **Solo FK Controls** solos the BoneCraft FK collection. Other soloed collections also stay visible. Turn solo off to see the original bones again.
 3. Rotate a handle in the viewport. The original bone copies the handle’s local transform before evaluating its existing constraints. A handle can pass the joint limit while the part stops at the limit. The original mesh parenting and bone rest transforms stay in place.
 4. Use **Select Driven Bones** to return to Add Joint Constraints. This exits FK solo. Choose **Select Controls** to pose again. The Pose tool shelf also offers **Switch FK Selection**. Native padlocks are copied at creation. Later lock edits apply only to the bone you edit.
