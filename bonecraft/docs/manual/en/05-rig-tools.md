@@ -117,7 +117,7 @@ Open **Rig Builder → Generated Rig** with a generated or imported Rigify contr
 
 - **Animation Picker** selects individual controls or groups such as hands and FK limbs.
 - **Visibility Bookmarks** recalls saved views. Only groups present on your rig receive shortcuts. Manage your own slots in **Bone Management → Collections & Visibility → Visibility Bookmarks**.
-- **IK/FK Properties** displays the rig’s existing blend, stretch, parent and follow settings. The available sliders depend on the rig. To make controllers for hand-built bones, use **BoneCraft → Rigging → Control Rigging**.
+- **IK/FK Properties** displays the rig’s existing blend, stretch, parent and follow settings. The available sliders depend on the rig. To make controllers for hand-built bones, use **BoneCraft → Rigging → Add Rig Handles**.
 
 ### Retarget Animation
 

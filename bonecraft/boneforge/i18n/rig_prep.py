@@ -51,7 +51,7 @@ _TEXT = {
     "Use unique names up to 63 bytes.": ('Usa nombres únicos de hasta 63 bytes.', 'Use nomes únicos de até 63 bytes.', 'Noms uniques de 63 octets maximum.', '重複しない63バイト以内の名前を使用してください。', '63바이트 이하의 고유 이름을 사용하세요.', '使用不超过 63 字节的唯一名称。'),
     "No visible attached meshes.": ('Sin mallas vinculadas visibles.', 'Sem malhas visíveis vinculadas.', 'Aucun maillage lié visible.', '関連する表示メッシュなし。', '연결된 표시 메시 없음.', '无可见关联网格。'),
     "Select bones and enter a name.": ('Elige huesos y escribe un nombre.', 'Selecione ossos e digite um nome.', 'Sélectionnez les os et entrez un nom.', 'ボーンを選択して名前を入力してください。', '뼈를 선택하고 이름을 입력하세요.', '选择骨骼并输入名称。'),
-    "Control Rigging": ('Controles de rig', 'Controles do rig', 'Contrôleurs du rig', 'リグコントロール', '리그 컨트롤', '控制绑定'),
+    "Add Rig Handles": ('Añadir controles de rig', 'Adicionar controles do rig', 'Ajouter des contrôleurs de rig', 'リグハンドルを追加', '리그 핸들 추가', '添加绑定控制柄'),
     "Create FK Controls": ('Crear controles FK', 'Criar controles FK', 'Créer les contrôleurs FK', 'FKコントロール作成', 'FK 컨트롤 생성', '创建 FK 控制器'),
     "Remove FK Controls": ('Quitar controles FK', 'Remover controles FK', 'Retirer les contrôleurs FK', 'FKコントロール削除', 'FK 컨트롤 제거', '移除 FK 控制器'),
     "Switch FK Selection": ('Alternar selección FK', 'Alternar seleção FK', 'Basculer la sélection FK', 'FK選択切替', 'FK 선택 전환', '切换 FK 选择'),

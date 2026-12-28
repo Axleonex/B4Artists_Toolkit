@@ -371,14 +371,14 @@ def _actions(layout):
 
 
 class BF_MT_control_rig(Menu):
-    bl_label = "Control Rigging"
+    bl_label = "Add Rig Handles"
 
     def draw(self, context):
         _actions(self.layout)
 
 
 def _menu(self, context):
-    self.layout.menu("BF_MT_control_rig", text=T("Control Rigging"))
+    self.layout.menu("BF_MT_control_rig", text=T("Add Rig Handles"))
 
 
 class BF_PT_sb_control_rig(Panel):
@@ -392,7 +392,7 @@ class BF_PT_sb_control_rig(Panel):
     bl_options = {'DEFAULT_CLOSED'}
 
     def draw_header(self, context):
-        self.layout.label(text=T("Control Rigging"))
+        self.layout.label(text=T("Add Rig Handles"))
 
     def draw(self, context):
         layout = self.layout

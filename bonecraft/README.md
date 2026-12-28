@@ -1,12 +1,12 @@
-# BoneCraft · [Download 9.10.0 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.10.0/BoneCraft-BFA-9.10.0.zip)
+# BoneCraft · [Download 9.10.1 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.10.1/BoneCraft-BFA-9.10.1.zip)
 
 BoneCraft helps you turn a humanoid mesh into a character you can pose and animate in **Bforartists**. If your character already has a rig, you can transfer motion from another character or make a separate skeleton for export.
 
-[Watch the 5-minute walkthrough](docs/tutorials/ikfk-beginner.md#watch-and-practice) · [Release notes](../docs/bonecraft/releases/9.10.0/RELEASE-NOTES.md)
+[Watch the 5-minute walkthrough](docs/tutorials/ikfk-beginner.md#watch-and-practice) · [Release notes](../docs/bonecraft/releases/9.10.1/RELEASE-NOTES.md)
 
 For mechanical rigs, start with [loose-part grouping and origin placement](docs/manual/en/07-mechanisms.md#prepare-an-imported-mesh). Choose **BoneCraft → Rigging → Unlock Object Modes** to alternate between meshes and pose bones in the viewport. With the armature in Pose Mode, select one mesh and Shift-click the target bone. Check both names in **Rigging**, then click **Mesh to Bone**. The part stays in place and follows the bone without weights. Choose **Lock Object Modes** to restore the selection restriction.
 
-Open [**Rigging → Joint Settings**](docs/manual/en/07-mechanisms.md#joint-settings) in Pose Mode and choose **Preset Joints** or **Custom Joints**. **Custom Joints** edits constraints independently. Expand **Transform Locks** below either section to edit native padlocks. [**Control Rigging**](docs/manual/en/07-mechanisms.md#control-rigging) creates and styles FK handles for selected bones. [**Bone Management**](docs/manual/en/05-rig-tools.md#bone-management) selects, renames and organizes bones. Open **Rig Builder → Generated Rig** for picker setup and visibility bookmarks.
+Open [**Rigging → Joint Settings**](docs/manual/en/07-mechanisms.md#joint-settings) in Pose Mode and choose **Preset Joints** or **Custom Joints**. **Custom Joints** edits constraints independently. Expand **Transform Locks** below either section to edit native padlocks. [**Add Rig Handles**](docs/manual/en/07-mechanisms.md#add-rig-handles) creates and styles FK handles for selected bones. [**Bone Management**](docs/manual/en/05-rig-tools.md#bone-management) selects, renames and organizes bones. Open **Rig Builder → Generated Rig** for picker setup and visibility bookmarks.
 
 ## What it does
 

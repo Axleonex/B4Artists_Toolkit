@@ -8,6 +8,14 @@ In **Pose Mode**, select one or more bones. Open **BoneCraft → Rigging → Joi
 
 Choose **Preset Joints** for a ready-made joint or **Custom Joints** to build constraints. Switching sections leaves the rig alone. **Applied** identifies the current setup. **Modified** marks edits to the joint draft. Both sections share a collapsed **Transform Locks** panel at the bottom.
 
+### Edit an applied joint
+
+1. Select only the bone you want to change. If a handle is selected, use **Add Rig Handles ? Select Driven Bones** first.
+2. Check the **Applied** label. Open **Preset Joints** for a built-in preset or **Custom Joints** for custom limits. To discard pending edits and reload the last applied values, click **Restore Draft** in that section.
+3. Change the range. **Modified** indicates an unapplied edit. Click **Apply Preset** or **Apply Constraints** to replace the BoneCraft limits on every selected bone. You can leave the old limits in place until you apply the change.
+
+For example, to reduce a shoulder hinge?s maximum from 100? to 75?, change **Max** to 75? and click **Apply Preset**. To change just one custom rotation range, edit that axis under **Rotation Limits** and click **Apply Constraints**. Keep the other enabled axes checked.
+
 ### Preset Joints
 
 1. Pick **Mechanical Parts** (Hinge, Swivel, Slider or Fixed) or **Human Anatomy** (Elbow, Knee, Wrist or Finger).
@@ -38,9 +46,9 @@ Expand this shared section below **My Presets** for optional controls over manua
 
 **My Presets → Update** replaces a named entry. **Delete** removes the entry while leaving existing rigs intact. Library changes persist outside project undo. **Export** writes the entire library to JSON. **Import** merges another library, declining duplicate names or invalid entries. The library is stored in `bonecraft/joints.json` under the Bforartists user configuration folder.
 
-## Control Rigging
+## Add Rig Handles
 
-In **Pose Mode**, select one or more unanimated bones on one editable armature. Open **BoneCraft → Rigging → Control Rigging** below Joint Settings. The **Pose → Control Rigging** menu provides the same actions.
+In **Pose Mode**, select one or more unanimated bones on one editable armature. Open **BoneCraft → Rigging → Add Rig Handles** below Joint Settings. The **Pose → Add Rig Handles** menu provides the same actions.
 
 1. Choose **Create FK Controls**. Each selected bone gets a non-deforming control named `CTRL-…`. The new handles are selected. Existing pairs are skipped. Each handle follows the original joint’s parent, so rotating the shoulder carries the wrist and claw along.
 2. Turn on **In Front** to see the armature through the mesh. **Solo FK Controls** solos the BoneCraft FK collection. Other soloed collections also stay visible. Turn solo off to see the original bones again.

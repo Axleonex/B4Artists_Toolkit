@@ -1,6 +1,6 @@
-# BoneCraft documentation · [Download 9.10.0 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.10.0/BoneCraft-BFA-9.10.0.zip)
+# BoneCraft documentation · [Download 9.10.1 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.10.1/BoneCraft-BFA-9.10.1.zip)
 
-[Release notes](../../docs/bonecraft/releases/9.10.0/RELEASE-NOTES.md) | [Rig preparation guide](rig-preparation.md) | [Export naming guide](export-bone-naming.md)
+[Add Rig Handles](manual/en/07-mechanisms.md#add-rig-handles) | [Release notes](../../docs/bonecraft/releases/9.10.1/RELEASE-NOTES.md) | [Rig preparation guide](rig-preparation.md) | [Export naming guide](export-bone-naming.md)
 
 Open **Rig Builder > Retarget Animation > Rig Preparation** for bone mapping, rest-pose preview and deform copies. Manual review dates and screenshot labels below record the versions used for those materials.
 
