@@ -2,6 +2,10 @@
 
 _LANGS = ("es", "pt", "fr", "ja", "ko", "zh")
 _TEXT = {
+    "Unlock Object Modes": ("Desbloquear modos de objeto", "Desbloquear modos de objeto",
+        "Déverrouiller les modes objet", "オブジェクトモードのロック解除", "오브젝트 모드 잠금 해제", "解锁物体模式"),
+    "Lock Object Modes": ("Bloquear modos de objeto", "Bloquear modos de objeto",
+        "Verrouiller les modes objet", "オブジェクトモードをロック", "오브젝트 모드 잠금", "锁定物体模式"),
     "Rig Preparation": ("Preparar rig", "Preparar rig", "Préparer le rig", "リグの準備", "리그 준비", "绑定准备"),
     "Character": ("Personaje", "Personagem", "Personnage", "キャラクター", "캐릭터", "角色"),
     "Motion rig": ("Rig de movimiento", "Rig de movimento", "Rig de mouvement", "モーション元", "모션 리그", "动作骨架"),

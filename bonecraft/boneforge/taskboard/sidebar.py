@@ -394,6 +394,14 @@ class BF_PT_sb_overview(Panel):
         return True
 
     def draw(self, context):
+        locked = context.tool_settings.lock_object_mode
+        button = self.layout.operator(
+            "wm.context_toggle",
+            text=T("Unlock Object Modes") if locked else T("Lock Object Modes"),
+            icon='UNLOCKED' if locked else 'LOCKED',
+        )
+        button.data_path = "tool_settings.lock_object_mode"
+
         if not (_avatar_armature(context) is not None):
             from boneforge.core import needs
             from boneforge.mechanisms import part_prep
