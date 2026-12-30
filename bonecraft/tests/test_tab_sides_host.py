@@ -13,7 +13,7 @@ import boneforge
 from mech_draw_stubs import Rec
 
 RIG_BUILDER = {"BF_PT_rb_setup_Shelf", "BF_PT_sb_quick_rig_Shelf", "BF_PT_sb_wizard_Shelf",
-               "BF_PT_rb_mannequin_Shelf", "BF_PT_rig_revision",
+               "BF_PT_rb_tools_Shelf", "BF_PT_rig_revision",
                "BF_PT_sb_retarget_Shelf", "BF_PT_sb_rigify_Shelf", "BF_PT_rb_import_Shelf",
                "BF_PT_rig_preparation_Shelf", "BF_PT_rb_preview_Shelf", "BONEFORGE_PT_retarget_mapping_Shelf"}
 

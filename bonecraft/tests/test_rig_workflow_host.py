@@ -118,7 +118,7 @@ def run():
     assert op.create_ik_chain() == {'FINISHED'}
     uid = ik._active(ctx)
     chain, parts = ik._parts(arm, uid)
-    opts.snap = True
+    parts["Slider"].bc_switch_style.snap = True
     for k in ("Refresh","Style","Plus","Minus","Flip","Reset","Recalc","IK"):
         assert op.ik_chain_action(action=k) == {'FINISHED'}
     s = parts['Slider']

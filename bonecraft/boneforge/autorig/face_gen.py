@@ -381,6 +381,8 @@ def generate_face_rig(context, session):
     armature_data = bpy.data.armatures.new("BoneForge_Face")
     armature_data.display_type = 'WIRE'
     armature_obj = bpy.data.objects.new("BoneForge_Face", armature_data)
+    from boneforge.core.prefs import rigs_in_front
+    armature_obj.show_in_front = rigs_in_front(context)
 
     # Link directly to the scene's root collection — NOT the staging
     # collection, which is excluded from view layers.

@@ -76,10 +76,137 @@ def _key(name):
     return re.sub(r'[^a-z0-9]', '', name.lower())
 
 
+# Retargeting guides rename the main joints only. Keep additional bones when
+# a destination has fewer slots than BoneCraft (e.g. R15 neck and fingers).
+def _retarget_names(style, mixamo):
+    if style == 'HIK':
+        return mixamo
+    if style == 'MMD':
+        from boneforge.mmd.bone_names import _MMD_TO_UNITY
+        return {slot: name for name, slot in _MMD_TO_UNITY.items()}
+    layouts = {
+        'CC': ('CC_Base_Hip CC_Base_Waist CC_Base_Spine01 CC_Base_Spine02 CC_Base_NeckTwist01 CC_Base_Head',
+               'CC_Base_{S}_', 'Clavicle Upperarm Forearm Hand Thigh Calf Foot ToeBase'),
+        'G8': ('hip abdomenLower abdomenUpper chestLower neckLower head',
+               '{s}', 'Collar ShldrBend ForearmBend Hand ThighBend Shin Foot Toe'),
+        'G9': ('hip spine1 spine2 spine3 neck1 head',
+               '{s}_', 'shoulder upperarm forearm hand thigh shin foot toes'),
+        'XSENS': ('Pelvis L5 L3 T12 Neck Head',
+                  '{side}', 'Shoulder UpperArm ForeArm Hand UpperLeg LowerLeg Foot Toe'),
+        'SOURCE': ('ValveBiped.Bip01_Pelvis ValveBiped.Bip01_Spine ValveBiped.Bip01_Spine1 '
+                   'ValveBiped.Bip01_Spine2 ValveBiped.Bip01_Neck1 ValveBiped.Bip01_Head1',
+                   'ValveBiped.Bip01_{S}_', 'Clavicle UpperArm Forearm Hand Thigh Calf Foot Toe0'),
+        'R15': ('LowerTorso UpperTorso', '{side}', '- UpperArm LowerArm Hand UpperLeg LowerLeg Foot'),
+    }
+    if style not in layouts:
+        return {}
+    trunk, pattern, limbs = layouts[style]
+    result = dict(zip(('Hips', 'Spine', 'Chest', 'UpperChest', 'Neck', 'Head'), trunk.split()))
+    for side in ('Left', 'Right'):
+        prefix = pattern.format(S=side[0], s=side[0].lower(), side=side)
+        for slot, part in zip(('Shoulder', 'UpperArm', 'LowerArm', 'Hand',
+                               'UpperLeg', 'LowerLeg', 'Foot', 'Toes'), limbs.split()):
+            if part != '-':
+                result[side+slot] = prefix + part
+    return result
+
+
+def _wizard_plan(armature, style):
+    """Map the fitted skeleton by role, including the hip segment of its spine."""
+    bones = armature.data.bones
+    engine = 'upperarm.def-L' in bones
+    slots = {}
+    extra = {}
+    def add(slot, name):
+        if name in bones:
+            slots[slot] = name
+
+    chain = (['hips', 'spine.01', 'spine.02', 'chest'] if engine else
+             ['spine'] + [f'spine.{i:03d}' for i in range(1, 8) if f'spine.{i:03d}' in bones])
+    for i, name in enumerate(chain):
+        if i < 4:
+            add(('Hips', 'Spine', 'Chest', 'UpperChest')[i], name)
+        elif style == 'UNREAL':
+            extra[name] = f'spine_{i:02d}'
+    for i in range(1, 4):
+        name = f'neck.{i:03d}'
+        if name in bones and style == 'UNREAL':
+            extra[name] = f'neck_{i+1:02d}'
+    add('Neck', 'neck')
+    add('Head', 'head')
+    add('Jaw', 'jaw_root')
+    if 'root' in bones and style == 'GODOT':
+        extra['root'] = 'Root'
+
+    mixamo = {'Hips':'Hips', 'Spine':'Spine', 'Chest':'Spine1', 'UpperChest':'Spine2',
+              'Neck':'Neck', 'Head':'Head', 'Jaw':'Jaw'}
+    for side, suffix in (('Left','L'), ('Right','R')):
+        for slot, base, control, mix in (
+                ('Shoulder','shoulder','clavicle.fk','Shoulder'),
+                ('UpperArm','upper_arm','upperarm.def','Arm'),
+                ('LowerArm','forearm','forearm.def','ForeArm'),
+                ('Hand','hand','hand.def','Hand'),
+                ('UpperLeg','thigh','thigh.def','UpLeg'),
+                ('LowerLeg','shin','shin.def','Leg'),
+                ('Foot','foot','foot.def','Foot'),
+                ('Toes','toe','toe.def','ToeBase'), ('Eye','eye','eye','Eye')):
+            alt = control + '-' + suffix
+            add(side+slot, alt if engine and alt in bones else base + '.' + suffix)
+            mixamo[side+slot] = side+mix
+        for finger, stem in (('Thumb','thumb'), ('Index','f_index'), ('Middle','f_middle'),
+                             ('Ring','f_ring'), ('Little','f_pinky')):
+            for i, part in enumerate(('Proximal','Intermediate','Distal'), 1):
+                slot = side + finger + part
+                add(slot, f'{stem}.{i:02d}.{suffix}')
+                digit = 'Pinky' if finger == 'Little' else finger
+                mixamo[slot] = f'{side}Hand{digit}{i}'
+    required = ['Hips', 'Spine', 'Head'] + [
+        side+part for side in ('Left','Right')
+        for part in ('UpperArm','LowerArm','Hand','UpperLeg','LowerLeg','Foot')]
+    missing = [slot for slot in required if slot not in slots]
+    if missing:
+        raise ValueError('Missing humanoid bones: ' + ', '.join(missing))
+
+    if style == 'NATIVE':
+        return {}, slots
+    guides = _retarget_names(style, mixamo)
+    overrides = {
+        'HIK': {'root': 'Reference'},
+        'G8': {'spine.004': 'chestUpper', 'neck.001': 'neckUpper'},
+        'G9': {'spine.004': 'spine4', 'neck.001': 'neck2'},
+        'CC': {'neck.001': 'CC_Base_NeckTwist02'},
+        'XSENS': {'spine.004': 'T8'},
+        'MMD': {'root': guides.get('Root', 'Root')},
+    }
+    extra.update({k:v for k,v in overrides.get(style, {}).items() if k in bones})
+
+    def exported(slot):
+        if slot in guides:
+            return guides[slot]
+        if style == 'UNREAL':
+            return _UNREAL[slot]
+        if style == 'MIXAMO':
+            return 'mixamorig:' + mixamo[slot]
+        if style == 'GODOT' and 'Thumb' in slot:
+            return slot.replace('Proximal','Metacarpal').replace('Intermediate','Proximal')
+        return slot
+
+    mapping = {name:exported(slot) for slot,name in slots.items()}
+    mapping.update(extra)
+    mapping = {a:b for a,b in mapping.items() if a != b}
+    if any(new in bones for new in mapping.values()) or len(set(mapping.values())) != len(mapping):
+        raise ValueError('A target bone name is already occupied. Resolve the conflict before exporting.')
+    return mapping, slots
+
+
 def make_plan(armature, preset):
     """Return a validated old->new map; ambiguous recognition fails closed."""
     if preset == 'NONE':
         return {}, {}
+    if preset.startswith('WIZARD_') and preset[7:] in {
+            'UNITY', 'UNREAL', 'MIXAMO', 'GODOT', 'NATIVE', 'HIK', 'CC', 'G8',
+            'G9', 'XSENS', 'SOURCE', 'R15', 'MMD'}:
+        return _wizard_plan(armature, preset[7:])
     if preset not in {'UNITY', 'UNREAL'}:
         raise ValueError('Unknown bone naming preset: ' + preset)
     bones = armature.data.bones
@@ -340,7 +467,9 @@ def export_copies(context, objects, preset):
                     _remap_pointers(constraint, replacements)
             for mod in dup.modifiers:
                 _remap_pointers(mod, replacements)
-        for original, dup in copies.items():
+        # Rename the skeleton first. Blender can automatically update bound
+        # groups. Only remap groups that still carry their source names.
+        for original, dup in sorted(copies.items(), key=lambda pair: pair[0].type != 'ARMATURE'):
             if dup.type == 'MESH':
                 mapping = {}
                 for mod in original.modifiers:

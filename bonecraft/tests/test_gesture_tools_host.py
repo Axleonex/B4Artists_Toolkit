@@ -71,6 +71,7 @@ def _markers():
     ctx = bpy.context
     bpy.ops.mesh.primitive_cube_add(size=2.0, location=(0.0, 0.0, 1.0))
     mesh = ctx.active_object
+    mesh.select_set(False)  # exercise manual placement without an initial selection
     assert bpy.ops.boneforge.autorig_wizard_start() == {'FINISHED'}
     s = ctx.scene.boneforge_autorig_session
     s.mesh_object_name = mesh.name
@@ -79,7 +80,11 @@ def _markers():
     assert bpy.ops.boneforge.autorig_place_marker_click.poll()
     mtype, first = tools.next_marker(s)
     assert mtype == 'BODY' and first not in C.OPTIONAL_BODY_MARKERS, (mtype, first)
-    placed = tools.place_next_marker(ctx, Vector((0.0, -1.0, 1.0)))
+    s.marker_lock_z = True
+    placed = tools.place_next_marker(ctx, Vector((0.25, -1.0, 1.35)))
+    assert s.marker_lock_z and not s.marker_lock_x
+    assert tuple(get_body_marker(s, first).position) == (.25, -1., 1.)
+    s.marker_lock_z = False
     assert placed == first and get_body_marker(s, first).confirmed, (placed, first)
     after = tools.next_marker(s)[1]
     assert after is not None and after != first, after

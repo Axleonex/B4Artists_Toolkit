@@ -24,17 +24,24 @@ def _side_sign(side):
     return 1.0 if side == "L" else -1.0
 
 
+def _limb_name(bones, seg, side):
+    engine = f'{seg}.def-{side}'
+    if engine in bones or 'upper_arm.L' not in bones:
+        return engine
+    return ('upper_arm' if seg == 'upperarm' else seg) + '.' + side
+
+
 def tpose_targets(arm):
     """``{bone name: target direction}`` for the limb deform bones present."""
     bones = arm.pose.bones
     out = {}
     for side in ("L", "R"):
         for seg in _ARM_SEGS:
-            name = "%s.def-%s" % (seg, side)
+            name = _limb_name(arm.pose.bones, seg, side)
             if name in bones:
                 out[name] = Vector((_side_sign(side), 0.0, 0.0))
         for seg in _LEG_SEGS:
-            name = "%s.def-%s" % (seg, side)
+            name = _limb_name(arm.pose.bones, seg, side)
             if name in bones:
                 out[name] = Vector((0.0, 0.0, -1.0))
     return out
@@ -69,7 +76,7 @@ def pose_to_t(arm, context=None):
     keep = {}
     for side in ("L", "R"):
         for seg in _KEEP_WORLD:
-            name = "%s.def-%s" % (seg, side)
+            name = _limb_name(arm.pose.bones, seg, side)
             if name in arm.pose.bones:
                 keep[name] = arm.pose.bones[name].matrix.to_3x3().copy()
     moved = []
@@ -160,31 +167,35 @@ def make_tpose_copies(arm, meshes, context=None):
     ctx = context or bpy.context
     coll = ctx.scene.collection
     arm2 = arm.copy()
-    arm2.data = arm.data.copy()
-    coll.objects.link(arm2)
-    _strip_controls(arm2)
-    ctx.view_layer.update()
     copies = []
-    for ob in meshes:
-        ob2 = ob.copy()
-        ob2.data = ob.data.copy()
-        if ob2.data.shape_keys and ob2.data.shape_keys.animation_data:
-            ob2.data.shape_keys.animation_data_clear()    # corrective drivers
-        if ob2.parent is arm:
-            ob2.parent = arm2
-        for m in ob2.modifiers:
-            if m.type == 'ARMATURE' and m.object is arm:
-                m.object = arm2
-        coll.objects.link(ob2)
-        copies.append(ob2)
-    moved = pose_to_t(arm2, ctx)
-    for ob2 in copies:
-        bake_mesh_pose(ob2, ctx)
-    apply_pose_as_rest(arm2, ctx)
-    for orig, dup in [(arm, arm2)] + list(zip(meshes, copies)):
-        name = orig.name
-        orig.name = name + "__bf_tpose_src"
-        dup.name = name
+    try:
+        arm2.data = arm.data.copy()
+        coll.objects.link(arm2)
+        _strip_controls(arm2)
+        ctx.view_layer.update()
+        for ob in meshes:
+            ob2 = ob.copy()
+            copies.append(ob2)
+            ob2.data = ob.data.copy()
+            if ob2.data.shape_keys and ob2.data.shape_keys.animation_data:
+                ob2.data.shape_keys.animation_data_clear()    # corrective drivers
+            if ob2.parent is arm:
+                ob2.parent = arm2
+            for m in ob2.modifiers:
+                if m.type == 'ARMATURE' and m.object is arm:
+                    m.object = arm2
+            coll.objects.link(ob2)
+        moved = pose_to_t(arm2, ctx)
+        for ob2 in copies:
+            bake_mesh_pose(ob2, ctx)
+        apply_pose_as_rest(arm2, ctx)
+        for orig, dup in [(arm, arm2)] + list(zip(meshes, copies)):
+            name = orig.name
+            orig.name = name + "__bf_tpose_src"
+            dup.name = name
+    except Exception:
+        remove_tpose_copies(arm, meshes, arm2, copies)
+        raise
     return arm2, copies, moved
 
 

@@ -56,7 +56,7 @@ In Pose Mode, select the bones you want to control. Open **BoneCraft → Rigging
 | **Add IK Handle** | Selects a movable target at the tip. Press **G** to move it. IK starts active without a switch. |
 | **Add IK/FK Handles** | Adds missing FK controls, reuses existing BoneCraft FK handles and selects a switch. Start in FK. Click **IK** or slide the switch to IK, then move the target. |
 
-For IK, select consecutive bones to control exactly that span. Selecting only the last bone includes its immediate parent. Check the two names and bone count displayed below the buttons. On the test arm use **Bone.003** through **Bone.006** for the claw hub. The quick buttons respect supported joint limits, use rigid links and add a bend guide for freely rotating two-bone chains. Choose **IK/FK Creator** for custom target placement, stretch or other advanced options.
+For IK, select consecutive bones to control exactly that span. Selecting only the last bone includes its immediate parent. Check the two names and bone count displayed below the buttons. On the five-bone practice arm select **Bone.002** through **Bone.004** for the claw tip. The quick buttons respect supported joint limits, use rigid links and add a bend guide for freely rotating two-bone chains. Choose **IK/FK Rigging** for custom target placement, stretch or other advanced options.
 
 Use **Remove IK Handle** for target-only IK. For the combined mode, **Remove IK/FK** leaves the FK handles in place. Use **Remove FK Controls** to remove those too. If you have animated the controls, use **Bake Rig** first.
 
@@ -64,7 +64,7 @@ The menu below the quick buttons offers three workflows.
 
 - **Shape Existing Bones** changes the drawing on the selected bones. Use **Change Shape** or **Custom Shapes**. **Clear Shape** returns to the ordinary bone display. No extra bones, constraints or mesh links are created. Use Undo to restore a previous custom drawing.
 - **Create Control Bones** is the default. Select unanimated joints and click **Add FK Handle** for separate handles. This keeps the original joint constraints in place.
-- **Auto Control Rig** creates FK handles across the entire armature or only the selected bones. Use **IK/FK Creator** separately if you need an IK target.
+- **Auto Control Rig** creates FK handles across the entire armature or only the selected bones. Use **IK/FK Rigging** separately if you need an IK target.
 
 ### Auto Control Rig
 
@@ -93,7 +93,7 @@ The generator skips animated bones, recognized helpers, IK chains and bones alre
 5. **Change Shape** sets Ring, Box, Diamond, Globe, Swivel or Arrow for all selected pairs. Expand **Controller Appearance** for the active handle alone. Pick a mesh in **Shape**, adjust **Size**, move the drawing with **Offset**, or orient it with **Rotation**. These fields leave the joint pivot alone. Set line width and the normal, selected and active colors for readability.
 6. **Remove FK Controls** transfers the current local pose back to the original bones, removes the selected links and deletes their handles. Animation, attached payloads, extra constraints or modified links can block removal. Use Undo for an immediate reversal.
 
-Create handles before adding animation or IK. Use an armature with its own data. If you want an IK target and a viewport switch, continue to **IK/FK Creator**.
+Create handles before adding animation or IK. Use an armature with its own data. If you want an IK target and a viewport switch, continue to **IK/FK Rigging**.
 
 ### Custom Shapes
 
@@ -121,26 +121,64 @@ To reuse your own wire shape, assign a mesh under **Custom Shapes**, enter a fol
 
 Use one active action. NLA tracks, driven helpers, external dependencies or a pose mismatch can block the bake. If that happens, read the warning and keep the original rig.
 
-## IK/FK Creator
+<a id="ikfk-creator"></a>
 
-In Pose Mode, open **BoneCraft → Rigging → IK/FK Creator**. This creator works on hand-built chains. The Rig Builder tools for generated rigs remain separate.
+## IK/FK Rigging
 
-1. Pick two or more consecutive bones on one editable armature. Select a single path with no gaps in the parenting hierarchy. A disconnected child can still be part of the path. Leave out fixed joints, existing IK, animation and branches. Turn off collection solo first.
-2. You can select the original bones or their existing FK handles. If you want rings for FK, create them in **Add Rig Handles** first. Otherwise the bones themselves are the FK inputs.
-3. Click **Create IK/FK**. The switch starts at FK. The green globe sits at the tail of the last selected bone. A free two-bone chain also gets a diamond pole to steer the bend. For a mechanical arm, include the elbow axle and stop at the forearm for a wrist target. Include the wrist for a target at its tip.
-4. Move the square along the labeled track or click **FK** or **IK** for either endpoint. At IK, move the green globe. At FK, rotate the handles or bones. Use **Select Switch**, **Select Target**, **Select Pole** when available or **Select FK** to reach overlapping controls.
-5. The endpoint buttons recall their respective poses. To match an FK pose, click **Match Target to FK** before switching to IK. This aligns the tip and any pole. An underdetermined chain may bend differently. **Match FK to IK** at full IK transfers rotations and switches to FK. Key the switch’s local X location and control transforms yourself as needed.
-6. **Remove IK/FK** returns to FK and removes this setup’s helpers, links and drivers. Use **Match FK to IK** first to keep an IK pose. Animation or other uses of helper bones can block removal. To remove the FK handles too, use **Add Rig Handles → Remove FK Controls**. To remove joint limits, use **Add Joint Constraints**.
+Open **BoneCraft → Rigging → IK/FK Rigging** in Pose Mode. The tabs follow your active bone. You can switch tabs manually until the active bone or rig changes. Select unused bones to build another rig. Overlapping chains are blocked. The Rig Builder tools for generated rigs remain separate.
 
-The solver uses hidden copies and blends local rotations before the original joint limits. Its initial axis locks and supported local angular ranges come from the originals at creation. If you change those settings, choose **Chain Options → Refresh Solver**. Reach and joint limits can keep the tip short of the target. Use **Bake Rig** to transfer animation to the originals.
+### Create New
 
-### Chain Options
+1. Choose one editable armature with its own data. Select two or more consecutive bones along a single parent path. Leave out branches, fixed joints, existing IK and animated bones. Turn off collection solo. You can select existing FK handles instead. For rings, use **Add Rig Handles** first. Otherwise the original bones serve as FK inputs.
+2. To start with just the end bone, enable **From Active Bone**. **Number of Bones** includes the active bone. A count of four includes that bone and three parents. On the five-bone practice arm, starting at `Bone.004` with a count of three includes `Bone.002` through `Bone.004`. Check that the base stays out of the list.
+3. Pick **Target Position**. **Tail** reaches the last tip. **Head** excludes the last bone and ends at the preceding tail, so you need at least three bones. A disconnected child can still be part of a parent path. In that case the preceding tail may differ from the child's head. **3D Cursor** and **Custom** place the initial target elsewhere. Custom coordinates use armature space.
+4. Expand **Affected Bones** to check the exact list. **Highlight Affected Bones** toggles a gold line along the chain. The check mark means highlighting is on. Clicking empty space keeps the last valid chain visible. Choose another valid chain or change the count to update it. Click the toggle again to turn it off.
+5. Check **Elbow Guide (Pole)**. The target sets where to reach. Moving a pole steers which way the chain bends. **Auto** adds a pole for two bones with no rotation locks. **Always** requests one even on a longer chain. Use **Off** for a fixed bend plane.
+6. Keep **Respect Joint Limits** on to copy supported locks and local angular limits into the solver. Existing constraints on the originals remain active. Leave **Allow Stretching** off for rigid parts. **Advanced Settings** appears when a pole or stretching needs extra settings. Choose **Customize Handles** and **Customize Switch** as needed, then click **Create IK/FK Rig**. The setup starts in FK.
 
-Before creation, select a consecutive chain or enable **From Active Bone** and set **Chain Length** to count up the parent chain, including the active bone. **Tail** targets the last tip. **Head** stops at the previous tail and needs at least three selections. For a connected chain that point is the last head. **3D Cursor** and **Custom** place the initial target elsewhere, so switching to IK may move the rig. Custom coordinates use armature space.
+### Edit Existing
 
-**Pole** defaults to Auto for free two-bone chains. Choose Always to add a guide to a longer chain or Off for a fixed mechanical bend plane. Set direction and distance, then use **Recalculate Pole** on an existing guide. The angle buttons rotate the bend plane. **Reset Pole** sets the angle to zero. Keep **Respect Joint Limits** enabled to initialize supported solver axes. Existing constraints on the originals remain active.
+Select a rig member, or click **Edit Existing → Active IK/FK Rig** and choose a setup on this armature. The menu selects an available control. With multiple rigs, check the displayed bone range before posing or baking.
 
-**Viewport Switch** controls track orientation, offset, rotation, relative length, labels, knob shape and colors. Click **Apply Switch Style** to apply the current panel settings to an existing chain. Older switches retain their original placement. Enable **Snap at 50%** for a hard switch. Otherwise, travel blends continuously. Settings are shared between operations in the current session.
+- **Rename Rig** saves a label in your project. Bone names and animation paths stay unchanged. Leave the label blank to display the bone range.
+- **Select Rig** selects available controls, including FK handles or their original bones. **Highlight Rig** shares the toggle from Create New. It follows the chosen rig without changing the selection. The overlay is visible in Pose Mode on the active armature with viewport overlays enabled. Opening a file resets it.
+- **Pose Controls** opens by default. **Find Controls** selects a specific handle without switching modes.
+- **Edit IK Target** and **Edit Elbow Guide** let you change positions directly. With an IK/FK switch you can also customize the target and guide shapes, sizes and colors. The elbow section appears only if that rig has a pole.
+- **Edit Switch Appearance** changes the switch style and viewport lettering. Turn on **Live Appearance** to apply pending changes and see further edits immediately. Leave it off for manual **Apply Appearance**. IK-only handles have no switch.
+- **Edit Joint Behavior → Refresh Solver** updates the solver after you change joint locks or limits.
+- **Bake Rig** here keys only the displayed rig, even if you selected other rigs too. Check the frame range and removal options. Use **Add Rig Handles → Bake Rig** for the general selection or entire armature. Baked keys can prevent creating a new setup on those bones. For repeated practice, save a clean copy first.
+- **Remove Rig** explains what will remain before you remove the IK setup. At full IK, use **Keep Pose → FK** first if you want to retain the pose.
+
+#### Pose the chain
+
+| Goal | Action |
+| --- | --- |
+| Rotate joints | **FK · Rotate** recalls FK and selects the FK controls or bones. Pick one and press **R**. |
+| Reach a stored target | **IK · Reach** recalls IK and selects the target. Press **G** to move it. |
+| Start IK at the current FK tip | **Match Tip → IK** aligns the target and any pole, switches to IK and selects the target. A long chain may bend differently. Limits can prevent a full reach. |
+| Keep an IK pose in FK | **Keep Pose → FK** copies the solved rotations to FK and switches back. |
+| Select a control without switching | Expand **Find Controls**. Pick the switch, target, pole if present, or FK controls. |
+
+The progress bar shows IK influence. Drag the viewport switch to blend. Matching is available at the endpoints. With **Snap at 50%**, half travel switches to full IK. Key the switch’s local X location and the control transforms as needed. Use **Bake Rig** to transfer animation to the originals.
+
+#### Adjust or remove the setup
+
+The solver blends local rotations from hidden copies before the original joint limits. After changing locks or limits, use **Edit Joint Behavior → Refresh Solver**. In FK, **Edit IK Target → Match Target to FK** aligns the target without changing modes. For a pole, open **Edit Elbow Guide**, click **Load Guide Settings** if shown, set its direction and distance and click **Recalculate Pole**. The angle buttons rotate the bend plane. **Reset Pole** sets the angle to zero.
+
+Expand **Remove Rig** and click **Remove IK/FK** to remove this setup’s helpers, links and drivers. Removal returns to the stored FK pose. At full IK, use **Keep Pose → FK** first to retain the pose. Animation or other uses of helper bones can block removal. FK handles and joint constraints remain separate. To remove them, use **Add Rig Handles → Remove FK Controls** and **Add Joint Constraints** respectively.
+
+### Viewport Switch
+
+Open **Create New → Customize Switch** or **Edit Existing → Edit Switch Appearance**. On a switch made in an older version, click **Edit Switch Style** once to load its appearance.
+
+1. Enable **Show Labels**. Type the exact words you want into **FK Label** and **IK Label**. Try `Manual` and `Reach`. Leave one field empty to hide just that end. The FK and IK buttons in the sidebar keep their original names.
+2. Set **Label Size**. Leave **Font** empty for the built-in font or select a font already loaded in the file. Choose a font with the characters you need. The labels are wire outlines on the guide and stay out of renders.
+3. Choose **Switch Shape** and **Size**. Choose **Custom Mesh** to pick a mesh with edges. BoneCraft fits a centered wire copy to the handle. The source object stays unchanged, including its visibility.
+4. Use **Customize Handles** before creation or **Edit IK Target** and **Edit Elbow Guide** afterward. For FK bone shapes use **Add Rig Handles → Custom Shapes**. Use **Placement and Colors** to turn the guide vertical, adjust its length, offset or angle, and change colors.
+5. Under **Edit Existing**, expand **Edit IK Target**, **Edit Elbow Guide** or **Edit Switch Appearance** to reveal **Live Appearance** below the style sections. It starts off. Click **Apply Appearance** to apply a batch of edits, or enable the toggle to apply the current draft and update the viewport as you edit. Turning it off keeps the last applied look and restores the manual button. Each rig saves its own choice in the project.
+6. If you choose **Custom Mesh**, select a mesh with edges. An incomplete choice keeps the previous look while you finish selecting the mesh. Before creating a switch, use **Create IK/FK Rig** or **Add IK/FK Handles**. These use the creation settings independently.
+
+**Snap at 50%** gives a hard switch. Otherwise, travel blends continuously. Renaming the endpoints changes only the viewport lettering. Switching to IK still makes the target control the chain.
 
 ## Orient Rig
 
@@ -501,7 +539,7 @@ to an MCH bone stays below BoneCraft's after a rebuild.
 - A link loop is refused before anything is built, and the loop is named, for
   example "Blade Hinge → Cover Follow → Blade Hinge would loop."
 
-The Rig Validator and the Task Board report link loops, missing parts, DEF
+The Rig Validator and [Overview](05-rig-tools.md#overview) report link loops, missing parts, DEF
 bones moved from outside their mechanism, drivers that need Python, and Gear
 Links that lose a Sequence or Follow. The validator's naming check accepts
 hyphens (`CTRL-`, `MCH-`, `DEF-`), and its drivers check warns only on
@@ -527,7 +565,6 @@ Helpers off.
 - BoneCraft does not detect collisions. Use Test and look.
 - A free-spinning Gear Link follows handles and gears only.
 - The rig's `root` bone is in no bone collection, so the Rig Validator's
-  collections check warns about it and the Task Board shows "Rig validation
-  warnings (1)".
+  collections check warns about it. Overview groups it with any other unassigned bones.
 
 Next: [VRChat Tools](08-vrchat.md)

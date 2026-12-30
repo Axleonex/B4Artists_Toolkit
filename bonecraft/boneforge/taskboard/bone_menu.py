@@ -13,7 +13,7 @@ Menu items
   Set as Ribbon IK     → boneforge.setup_ribbon_ik     (advanced_rigging/ribbon.py)
   Add Chain Dynamics   → boneforge.add_chain_dynamics  (advanced_rigging/chain_dynamics.py)
   ──────────────────
-  Open Task Board      → (switches focus to the BoneCraft N-panel tab hint)
+  Check Rig            → boneforge.taskboard_refresh
   Run Health Check     → boneforge.open_health_check
 
 All items use poll() guards so they only appear when the underlying
@@ -39,7 +39,7 @@ _MENU_ITEMS = (
 
 _HEALTH_ITEMS = (
     ("Run Health Check",    "VIEWZOOM",         "boneforge.open_health_check", False),
-    ("Refresh Task Board",  "FILE_REFRESH",     "boneforge.taskboard_refresh", True),
+    ("Check Rig",  "FILE_REFRESH",     "boneforge.taskboard_refresh", False),
 )
 
 
@@ -70,7 +70,7 @@ class BF_MT_BoneContextMenu(Menu):
             if needs_pose and pbone is None:
                 continue
             if _operator_exists(idname):
-                layout.operator(idname, text=label, icon=icon)
+                layout.operator(idname, text=T(label), icon=icon)
                 any_rigging = True
 
         if not any_rigging:
@@ -83,11 +83,8 @@ class BF_MT_BoneContextMenu(Menu):
             if needs_pose and pbone is None:
                 continue
             if _operator_exists(idname):
-                layout.operator(idname, text=label, icon=icon)
+                layout.operator(idname, text=T(label), icon=icon)
 
-        # Hint toward BoneForge tab.
-        layout.separator()
-        layout.label(text=T("→ See BoneCraft tab for Task Board"))
 
 
 # ── Prepend function ──────────────────────────────────────────

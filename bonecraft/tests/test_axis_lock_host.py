@@ -1,6 +1,6 @@
 """In-Bforartists test: the Auto-Rig wizard's axis-lock toolbar.
 
-* midline markers (PELVIS) default to X off, paired markers to all axes on;
+* the toolbar stores positive lock state without changing saved allow-axis data;
 * a locked axis survives the surface snap — the snap must not drag it;
 * an unplaced marker locks to the mesh's centreline, not to the world origin
   (a body modelled off X=0 would otherwise start the marker off-body);
@@ -54,13 +54,11 @@ def run():
     _ensure_marker_slots(s)
     context = bpy.context
 
-    # defaults: midline vs paired
-    wizard._apply_default_axis_lock_for_marker(s, "PELVIS", 'BODY')
-    assert (s.placement_axis_x, s.placement_axis_y, s.placement_axis_z) == \
-        (False, True, True), "midline marker must default to X off"
-    wizard._apply_default_axis_lock_for_marker(s, "WRIST_LEFT", 'BODY')
-    assert (s.placement_axis_x, s.placement_axis_y, s.placement_axis_z) == \
-        (True, True, True), "paired marker must default to all axes on"
+    assert not (s.marker_lock_x or s.marker_lock_y or s.marker_lock_z)
+    s.marker_lock_x = True
+    assert not s.placement_axis_x
+    s.marker_lock_x = False
+    assert s.placement_axis_x
 
     # a placed marker keeps its X through the snap
     marker = get_body_marker(s, "PELVIS")
@@ -104,7 +102,7 @@ def run():
         "finger marker ignored the axis lock: %r" % (got,)
 
     bpy.ops.boneforge.autorig_wizard_cancel()
-    print("test_axis_lock PASS (defaults, snap-safe lock, centreline "
+    print("test_axis_lock PASS (lock toggles, snap-safe lock, centreline "
           "reference, finger lock)")
 
 

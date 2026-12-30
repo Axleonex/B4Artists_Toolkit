@@ -30,7 +30,8 @@ def _load_lang(lang_code: str) -> dict:
     try:
         mod = importlib.import_module(f".{lang_code}", package=__name__)
         from .rig_prep import strings
-        return {**strings(lang_code), **getattr(mod, "STRINGS", {})}
+        from .rig_builder import strings as rig_strings
+        return {**strings(lang_code), **getattr(mod, "STRINGS", {}), **rig_strings(lang_code)}
     except Exception:
         return {}
 

@@ -56,19 +56,12 @@ def place_next_marker(context, position):
     mtype, name = next_marker(session)
     if name is None:
         return None
-    wizard._apply_default_axis_lock_for_marker(session, name, mtype)
-    stub = SimpleNamespace(marker_name=name, marker_type=mtype)     # the wizard's helpers read only these
-    pos = Vector(position)
-    if mtype in ('BODY', 'FACE'):
-        pos = wizard.BF_OT_WizardPlaceMarker._apply_axis_constraints(stub, context, pos)
-    bpy.ops.boneforge.autorig_move_marker(marker_name=name, marker_type=mtype, position=tuple(pos))
+    stub = SimpleNamespace(marker_name=name, marker_type=mtype)
+    bpy.ops.boneforge.autorig_move_marker(marker_name=name, marker_type=mtype,
+                                         position=tuple(position), snap=False,
+                                         respect_axis_lock=True)
     bpy.ops.boneforge.autorig_confirm_marker(marker_name=name, marker_type=mtype)
-    if mtype in ('BODY', 'FACE'):
-        pair = wizard.BF_OT_WizardPlaceMarker._get_mirror_info(stub, context)
-    else:
-        marker = get_finger_marker(session, name)
-        pair = (name.replace("_L", "_R") if session.finger_symmetry and marker is not None
-                and marker.symmetry_locked and name.endswith("_L") else None)
+    pair = wizard.BF_OT_WizardPlaceMarker._get_mirror_info(stub, context)
     if pair is not None:
         bpy.ops.boneforge.autorig_confirm_marker(marker_name=pair, marker_type=mtype)
     return name
@@ -143,9 +136,8 @@ class BF_WT_place_rig_markers(bpy.types.WorkSpaceTool):
             layout.label(text=T("Go to a marker step of the wizard"))
             return
         layout.label(text=(T("Next:") + " " + _label(name)) if name else T("Step done: press Next in the wizard"))
-        row = layout.row(align=True)
-        for axis in "xyz":
-            row.prop(session, f"placement_axis_{axis}", text=axis.upper(), toggle=True)
+        from .wizard import draw_axis_locks
+        draw_axis_locks(layout, session)
         mirror = _MIRROR.get(mtype)
         if mirror and hasattr(session, mirror):
             layout.prop(session, mirror, text=T("Mirror"))

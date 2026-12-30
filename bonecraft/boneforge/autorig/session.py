@@ -264,6 +264,17 @@ class BF_RetargetBoneMapping(bpy.types.PropertyGroup):
     )
 
 
+def _redraw_marker_axes(_session, context):
+    """Refresh the move handles immediately, even for edits from the sidebar."""
+    from . import locators
+    locators.update_locks(_session)
+    screen = getattr(context, 'screen', None)
+    if screen:
+        for area in screen.areas:
+            if area.type == 'VIEW_3D':
+                area.tag_redraw()
+
+
 class BF_AutoRigSession(bpy.types.PropertyGroup):
     """Root session container for the auto-rig wizard.
 
@@ -482,6 +493,13 @@ class BF_AutoRigSession(bpy.types.PropertyGroup):
 
     # ── Rig generation options ───────────────────────────────
 
+    target_id: StringProperty(default='DEFAULT', options={'HIDDEN'})
+    target_name: StringProperty(options={'HIDDEN'})
+    target_snapshot: StringProperty(options={'HIDDEN'})
+    target_root: BoolProperty(name='Root bone', description='Add a ground-level parent for the body')
+    target_tpose: BoolProperty(name='T-pose on export',
+        description='Straighten limbs on a rest-only export copy without changing the rig')
+
     rig_mode: EnumProperty(
         name="IK/FK Mode",
         description="Which kinematic chains to generate",
@@ -580,17 +598,29 @@ class BF_AutoRigSession(bpy.types.PropertyGroup):
 
     # ── Marker placement axis constraint ─────────────────────
 
+    # Saved sessions store allowed movement. Expose positive lock switches
+    # without reversing the meaning of older files or JSON backups.
+    marker_lock_x: BoolProperty(
+        name="X", description="Keep the marker's world X coordinate fixed",
+        get=lambda s: not s.placement_axis_x, set=lambda s,v: setattr(s, 'placement_axis_x', not v))
+    marker_lock_y: BoolProperty(
+        name="Y", description="Keep the marker's world Y coordinate fixed",
+        get=lambda s: not s.placement_axis_y, set=lambda s,v: setattr(s, 'placement_axis_y', not v))
+    marker_lock_z: BoolProperty(
+        name="Z", description="Keep the marker's world Z coordinate fixed",
+        get=lambda s: not s.placement_axis_z, set=lambda s,v: setattr(s, 'placement_axis_z', not v))
+
     placement_axis_x: BoolProperty(
         name="X", description="Allow marker placement along the X axis",
-        default=True,
+        default=True, update=_redraw_marker_axes,
     )
     placement_axis_y: BoolProperty(
         name="Y", description="Allow marker placement along the Y axis",
-        default=True,
+        default=True, update=_redraw_marker_axes,
     )
     placement_axis_z: BoolProperty(
         name="Z", description="Allow marker placement along the Z axis",
-        default=True,
+        default=True, update=_redraw_marker_axes,
     )
 
     # ── Viewport helper expand state ─────────────────────────
@@ -661,13 +691,16 @@ def get_finger_marker(session, marker_name):
     right markers at N..2N-1, where N is FINGER_MARKERS_MAX_COUNT.
     """
     # Try left markers first
+    # The single guide shares the middle fingertip's storage. The two
+    # names are never present together in a finger layout.
+    if marker_name in ('FINGER_TIP_L', 'FINGER_TIP_R'):
+        marker_name = 'FINGER_MIDDLE_TIP_' + marker_name[-1]
     if marker_name in FINGER_MARKERS_ALL:
         index = FINGER_MARKERS_ALL.index(marker_name)
         if index >= 0 and index < len(session.finger_markers):
             return session.finger_markers[index]
     # Try right markers
-    right_name = marker_name
-    left_equiv = marker_name.replace('_R', '_L')
+    left_equiv = marker_name[:-2] + '_L' if marker_name.endswith('_R') else marker_name
     if left_equiv in FINGER_MARKERS_ALL and left_equiv != marker_name:
         index = FINGER_MARKERS_ALL.index(left_equiv) + FINGER_MARKERS_MAX_COUNT
         if index < len(session.finger_markers):
@@ -777,6 +810,11 @@ def session_to_json(session):
         'snapshot_blend_data': session.snapshot_blend_data,
         'proxy_mesh_name': session.proxy_mesh_name,
         'rig_mode': session.rig_mode,
+        'target_id': session.target_id,
+        'target_name': session.target_name,
+        'target_snapshot': session.target_snapshot,
+        'target_root': session.target_root,
+        'target_tpose': session.target_tpose,
         'generate_controllers': session.generate_controllers,
         'controller_density': {
             'spine_segments': session.spine_segments,
@@ -799,6 +837,8 @@ def session_to_json(session):
             'face_isolation': session.skinning_settings.face_isolation,
             'corrective_presets': session.skinning_settings.corrective_presets,
             'quality_target': session.skinning_settings.quality_target,
+            'joint_correctives': session.skinning_settings.joint_correctives,
+            'preserve_volume': session.skinning_settings.preserve_volume,
         },
     }
 
@@ -881,6 +921,11 @@ def json_to_session(json_str, session):
 
     # Restore rig generation options
     session.rig_mode = data.get('rig_mode', 'IK_FK')
+    session.target_id = data.get('target_id', 'DEFAULT')
+    session.target_name = data.get('target_name', '')
+    session.target_snapshot = data.get('target_snapshot', '')
+    session.target_root = data.get('target_root', False)
+    session.target_tpose = data.get('target_tpose', False)
     session.generate_controllers = data.get('generate_controllers', True)
     cd = data.get('controller_density', {})
     if cd:
@@ -906,6 +951,8 @@ def json_to_session(json_str, session):
         ss.face_isolation = skin_data.get('face_isolation', True)
         ss.corrective_presets = skin_data.get('corrective_presets', True)
         ss.quality_target = skin_data.get('quality_target', 'GAME')
+        ss.joint_correctives = skin_data.get('joint_correctives', False)
+        ss.preserve_volume = skin_data.get('preserve_volume', False)
 
     return True
 
@@ -1258,6 +1305,13 @@ def reset_session(session):
 
     # Reset rig generation options
     session.rig_mode = 'IK_FK'
+    session.target_id = 'DEFAULT'
+    session.target_name = session.target_snapshot = ''
+    session.target_root = session.target_tpose = False
+    session.skirt_bones = session.face_controls = True
+    for key in ('max_influences', 'quality_target', 'smooth_iterations', 'preserve_volume',
+                'joint_correctives', 'face_isolation', 'corrective_presets'):
+        session.skinning_settings.property_unset(key)
     session.generate_controllers = True
     session.spine_segments = 3
     session.neck_segments = 1

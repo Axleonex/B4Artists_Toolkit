@@ -771,14 +771,18 @@ def finger_markers(points, wrist, elbow=None, side="L", front=(0.0, -1.0, 0.0)):
     width = max(hi - lo, 1e-6)
     edge = hi if thumb_sign > 0 else lo
 
-    def at(s, l, dz=0.0):
-        return _vadd(_vadd(_vadd(wrist, _vmul(axis, s)), _vmul(lat, l)), (0.0, 0.0, dz))
+    # A sloping forearm already contributes height through its axis.
+    # Measure only the offset normal to the hand plane, never add Z twice.
+    normal = _vcross(axis, lat)
 
-    def band_dz(pts):
-        return _percentile(sorted(p[2] - wrist[2] for p in pts), 0.5) if pts else 0.0
+    def at(s, l, offset=0.0):
+        return _vadd(_vadd(_vadd(wrist, _vmul(axis, s)), _vmul(lat, l)), _vmul(normal, offset))
+
+    def band_offset(pts):
+        return _percentile(sorted(_vdot(_vsub(p, wrist), normal) for p in pts), 0.5) if pts else 0.0
 
     tag = "_" + side
-    out = {"FINGER_PALM" + tag: at(0.25 * hand_len, 0.5 * (lo + hi), band_dz(mid))}
+    out = {"FINGER_PALM" + tag: at(0.25 * hand_len, 0.5 * (lo + hi), band_offset(mid))}
     for i, finger in enumerate(_FINGERS):
         c = edge - thumb_sign * width * (i + 0.5) / 4.0
         band = [p for p in tipzone if abs(l_of(p) - c) <= width / 8.0] or tipzone
@@ -789,7 +793,7 @@ def finger_markers(points, wrist, elbow=None, side="L", front=(0.0, -1.0, 0.0)):
         base_pts = [p for p in hand if abs(s_of(p) - FINGER_BASE_FRACTION * hand_len)
                     <= 0.08 * hand_len and abs(l_of(p) - c) <= width / 8.0]
         out["FINGER_%s_BASE%s" % (finger, tag)] = at(
-            FINGER_BASE_FRACTION * hand_len, c, band_dz(base_pts))
+            FINGER_BASE_FRACTION * hand_len, c, band_offset(base_pts))
     thumb_zone = [p for p in hand if 0.05 * hand_len <= s_of(p) <= 0.75 * hand_len
                   and (l_of(p) - edge) * thumb_sign > -0.1 * width]
     if thumb_zone:
@@ -798,6 +802,6 @@ def finger_markers(points, wrist, elbow=None, side="L", front=(0.0, -1.0, 0.0)):
         t_tip = at(0.45 * hand_len, edge + thumb_sign * 0.3 * width)
     out["FINGER_THUMB_TIP" + tag] = tuple(t_tip)
     out["FINGER_THUMB_BASE" + tag] = at(0.08 * hand_len, edge - thumb_sign * 0.1 * width,
-                                        band_dz(mid))
+                                        band_offset(mid))
     out["FINGER_TIP" + tag] = out["FINGER_MIDDLE_TIP" + tag]
     return out

@@ -41,16 +41,20 @@ Tab names select a workspace group. Rigging, Skinning, Review, Avatar Tools and 
 
 | Tab | Default location | Sections |
 | --- | --- | --- |
-| Rig Builder | Left Tool Shelf (T) | Auto-Rig Wizard, Quick Rig - premade armatures, Mannequin |
+| Rig Builder | Left Tool Shelf (T) | One Click Rig, Rigging Wizard, Premade Rigs, Mannequin |
 | BoneCraft | Left Tool Shelf (T) | Overview, Rigging, Skinning, Mechanisms, Review |
 | CATS | Right sidebar (N) | CATS, Avatar Tools, VRChat Tools, Import / Export |
 
 | Tool | Open this path |
 | --- | --- |
-| Mesh to Bone / Unlock Object Modes | BoneCraft → Rigging |
+| Show in Front | BoneCraft → Overview · The lock starts on. Click once to switch it off for the active rig and future builds. Click again to bring all editable rigs in the scene to the front. |
+| Unlock Object Modes / Lock Object Modes | BoneCraft → Overview · Unlock to alternate between meshes and pose bones. |
+| Mesh to Bone | BoneCraft → Rigging |
+| [Check Rig](05-rig-tools.md#overview) | BoneCraft → Overview → Check Rig → Recommendations |
 | [Add Joint Constraints](07-mechanisms.md#add-joint-constraints) | BoneCraft → Rigging → Add Joint Constraints |
 | [Preset Joints](07-mechanisms.md#preset-joints) | Add Joint Constraints → Preset Joints → Apply Preset |
 | [Custom Joints](07-mechanisms.md#custom-joints) | Add Joint Constraints → Custom Joints → Apply Constraints |
+| [IK/FK Rigging](07-mechanisms.md#ikfk-rigging) | BoneCraft → Rigging → IK/FK Rigging → Create New or Edit Existing |
 | [Add Rig Handles](07-mechanisms.md#add-rig-handles) | BoneCraft → Rigging → Add Rig Handles → Add FK Handle, Add IK Handle or Add IK/FK Handles |
 | [Shape Library](07-mechanisms.md#shape-library) | Add Rig Handles → Shape Library |
 | [Bake Rig](07-mechanisms.md#bake-rig) | Add Rig Handles → Bake Rig |
@@ -59,7 +63,6 @@ Tab names select a workspace group. Rigging, Skinning, Review, Avatar Tools and 
 | [Piston From Bones](07-mechanisms.md#piston-from-bones) | Mechanisms → Piston From Bones |
 | [Auto Control Rig](07-mechanisms.md#auto-control-rig) | Add Rig Handles → Auto Control Rig → Generate Control Rig |
 | [Custom Shapes](07-mechanisms.md#custom-shapes) | Add Rig Handles → Custom Shapes |
-| [IK/FK Creator](07-mechanisms.md#ikfk-creator) | BoneCraft → Rigging → IK/FK Creator → Create IK/FK |
 | [Transform Locks](07-mechanisms.md#transform-locks) | Add Joint Constraints → Transform Locks |
 | [Select, rename and organize bones](05-rig-tools.md#bone-management) | BoneCraft → Rigging → Bone Management |
 | [Set up animation controls](05-rig-tools.md#generated-rig) | Rig Builder → Generated Rig |

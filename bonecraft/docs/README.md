@@ -1,6 +1,6 @@
-# BoneCraft documentation · [Download 9.14.0 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.14.0/BoneCraft-BFA-9.14.0.zip)
+# BoneCraft documentation · [Download 9.30.4 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.30.4/BoneCraft-BFA-9.30.4.zip)
 
-[Add Rig Handles](manual/en/07-mechanisms.md#add-rig-handles) (Add FK Handle, Add IK Handle, Add IK/FK Handles) | [Shape Library](manual/en/07-mechanisms.md#shape-library) · [Bake Rig](manual/en/07-mechanisms.md#bake-rig) · [Auto Control Rig](manual/en/07-mechanisms.md#auto-control-rig) | [IK/FK Creator](manual/en/07-mechanisms.md#ikfk-creator) | [Release notes](../../docs/bonecraft/releases/9.14.0/RELEASE-NOTES.md) | [Rig preparation guide](rig-preparation.md) | [Export naming guide](export-bone-naming.md)
+[Rig Builder presets](rig-builder-9.30.md) | [Overview](manual/en/05-rig-tools.md#overview) | [Add Rig Handles](manual/en/07-mechanisms.md#add-rig-handles) (Add FK Handle, Add IK Handle, Add IK/FK Handles) | [Shape Library](manual/en/07-mechanisms.md#shape-library) · [Bake Rig](manual/en/07-mechanisms.md#bake-rig) · [Auto Control Rig](manual/en/07-mechanisms.md#auto-control-rig) | [IK/FK Rigging](manual/en/07-mechanisms.md#ikfk-rigging) · [Viewport Switch](manual/en/07-mechanisms.md#viewport-switch) | [Release notes](../../docs/bonecraft/releases/9.30.4/RELEASE-NOTES.md) | [Rig preparation guide](rig-preparation.md) | [Export naming guide](export-bone-naming.md)
 
 Open **Rig Builder > Retarget Animation > Rig Preparation** for bone mapping, rest-pose preview and deform copies. Manual review dates and screenshot labels below record the versions used for those materials.
 

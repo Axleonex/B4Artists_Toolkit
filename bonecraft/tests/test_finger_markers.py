@@ -56,4 +56,16 @@ for side, tag in ((1.0, "L"), (-1.0, "R")):
           % (tag, vals[len(vals) // 2], vals[-1]))
 
 assert g.finger_markers([(0, 0, 0)] * 5, (0, 0, 0), None, "L") == {}, "empty hand must yield {}"
+# Tilting the forearm must not add its vertical slope twice to the knuckles.
+pts, wrist, elbow, truth = hand()
+def tilt(p):
+    x, y, z = p
+    return (.8*x + .6*z, y, -.6*x + .8*z)
+
+angled = g.finger_markers([tilt(p) for p in pts],tilt(wrist),tilt(elbow),'L')
+assert angled
+for digit in ('INDEX','MIDDLE','RING','PINKY'):
+    key = digit+'_BASE'
+    error = math.dist(angled['FINGER_'+key+'_L'],tilt(truth[key]))
+    assert error < .17*.15, (key,error)
 print("test_finger_markers PASS")

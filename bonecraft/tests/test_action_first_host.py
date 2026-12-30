@@ -100,8 +100,11 @@ def run():
                inputs=("include",))
         # Mannequin (Rig Builder): its buttons first, mode / body / density folded below them
         ctx.view_layer.objects.active = arm
-        _check("BF_PT_rb_mannequin", "boneforge.quick_mannequin",
-               ("boneforge_mannequin_mode", "boneforge_mannequin_body_type", "boneforge_mannequin_density"))
+        premade = _draw("BF_PT_sb_quick_rig")
+        assert "boneforge.quick_mannequin" in _ops(premade.fold)
+        assert "boneforge.quick_skin" in _ops(premade.main)
+        assert not _props(premade.main) & {"boneforge_mannequin_mode", "boneforge_mannequin_body_type",
+                                           "boneforge_mannequin_density"}
         # the optimizer's four toggles fed nothing: they are gone, the four fixes remain
         shim = _draw("BONEFORGE_PT_vrc_optimizer")
         dead = {"remove_zero_weight_bones", "merge_same_material_meshes", "remove_unused_shape_keys",

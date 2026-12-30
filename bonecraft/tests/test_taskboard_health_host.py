@@ -1,15 +1,15 @@
-"""Host regression: unique Task Board cards and working Health Check.
+"""Host regression for Overview recommendations and the detailed Health Check.
 
 Run in a factory-startup Blender/Bforartists process with --python-exit-code 1.
 """
 import sys
-from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+if not any((Path(path) / "boneforge" / "__init__.py").is_file() for path in sys.path):
+    sys.path.insert(0, str(ROOT))
 
 
 def run():
@@ -17,7 +17,6 @@ def run():
     import bpy
     assert addon_utils.enable("boneforge", default_set=True) is not None
     from boneforge.taskboard import analyzer, panel
-    from boneforge.taskboard.tasks import BF_Task
     from boneforge.advanced_rigging import rig_validator
     from boneforge.core.tool_toggle_operator import BF_OT_ToggleTool
     from boneforge.core.prefs import addon_prefs
@@ -117,67 +116,141 @@ def run():
                for name, args, kwargs in log)
     assert target.layout.operator_context == 'EXEC_DEFAULT'
 
-    tasks = [
-        BF_Task('high_a', 'Quick A', '', 'geometry', status='suggestion', impact=10, effort=1),
-        BF_Task('high_b', 'Quick B', '', 'rig_controls', status='suggestion', impact=9, effort=1),
-        BF_Task('high_c', 'Quick C', '', 'rig_controls', status='suggestion', impact=8, effort=1),
-        BF_Task('low_a', 'Other A', '', 'geometry', status='suggestion', impact=3, effort=3),
-        BF_Task('low_b', 'Other B', '', 'skinning', status='suggestion', impact=2, effort=4),
-        BF_Task('low_c', 'Other C', '', 'geometry', status='suggestion', impact=1, effort=4),
-    ]
-    original_get = analyzer.get_tasks
-    original_panel_get = panel.get_tasks
-    original_card = panel._draw_task_card
-    fixture = tasks[:]
-    drawn = []
-    analyzer.get_tasks = lambda obj: fixture
-    panel.get_tasks = lambda obj: fixture
-    panel._draw_task_card = lambda layout, task, context, compact=False: drawn.append(task.task_id)
-    category_key = 'boneforge_taskboard_collapsed_geometry'
-    bpy.context.scene[category_key] = False
-    try:
+    # The Overview dashboard and menu share the same per-rig results.
+    from boneforge.taskboard import overview as ov
+    ctx, ops = bpy.context, bpy.ops.boneforge
+    arm.name = "Rig A"
+    mesh.parent = None
+    modifier.object = arm
+    ctx.view_layer.objects.active = mesh
+    assert ops.taskboard_refresh() == {'FINISHED'}
+    assert ctx.object == mesh and ctx.mode == 'OBJECT'
+    def items():
+        return ov._results(arm, ctx.scene)
+    def find(key):
+        return next(i for i in items() if i.key == key)
+    def act(action, item):
+        return ops.overview_action(action=action, signature=item.signature)
+    def draw(cls):
         log = []
-        panel.BONEFORGE_PT_taskboard.draw(SimpleNamespace(layout=Layout(log)), bpy.context)
-        assert Counter(drawn) == Counter(t.task_id for t in tasks), drawn
-        assert drawn[:3] == ['high_a', 'high_b', 'high_c'], drawn
-        assert 'Remaining Tasks (3)' in labels(log), labels(log)
-        categories = [kwargs.get('text', '') for name, args, kwargs in log
-                      if name == 'operator' and args[0] == 'boneforge.taskboard_toggle_category']
-        assert any('Geometry' in text and '(2)' in text for text in categories), categories
-        assert any('Skinning' in text and '(1)' in text for text in categories), categories
-        assert not any('Rig Controls' in text for text in categories), categories
-        bpy.context.scene[category_key] = True
-        drawn.clear()
-        panel.BONEFORGE_PT_taskboard.draw(SimpleNamespace(layout=Layout([])), bpy.context)
-        assert Counter(drawn) == Counter(['high_a', 'high_b', 'high_c', 'low_b']), drawn
-        # With fewer than three tasks, no empty Remaining Tasks section is shown.
-        fixture = tasks[:2]
-        log = []
-        drawn.clear()
-        panel.BONEFORGE_PT_taskboard.draw(SimpleNamespace(layout=Layout(log)), bpy.context)
-        assert Counter(drawn) == Counter(['high_a', 'high_b']), drawn
-        assert not any('Remaining Tasks' in text for text in labels(log))
-        fixture = []
-        log = []
-        drawn.clear()
-        panel.BONEFORGE_PT_taskboard.draw(SimpleNamespace(layout=Layout(log)), bpy.context)
-        assert not drawn and any('No issues found' in text for text in labels(log))
-    finally:
-        analyzer.get_tasks = original_get
-        panel.get_tasks = original_panel_get
-        panel._draw_task_card = original_card
-        del bpy.context.scene[category_key]
+        cls.draw(SimpleNamespace(layout=Layout(log)), ctx)
+        return log
+    def operators(log):
+        return [a[0] for n,a,k in log if n == "operator"]
+    for suffix in ("", "_Prop"):
+        log = draw(getattr(bpy.types, "BF_PT_sb_overview" + suffix))
+        assert "boneforge.taskboard_refresh" in operators(log)
+        assert "boneforge.open_health_check" not in operators(log)
+        assert not any("Excellent" in v or "Good" in v for v in labels(log))
+        log = draw(getattr(bpy.types, "BONEFORGE_PT_taskboard" + suffix))
+        assert "boneforge.overview_action" in operators(log)
+        assert "Quick Wins" not in labels(log)
+    assert "boneforge.taskboard_refresh" in operators(draw(ov.BF_MT_Overview))
+    assert act("VERTS", find("weights:" + mesh.name)) == {'FINISHED'}
+    assert ctx.mode == 'EDIT_MESH' and mesh.data.total_vert_sel == 8
+    bpy.ops.object.mode_set(mode='OBJECT')
+    assert ops.overview_action(action="POSE") == {'FINISHED'}
+    assert ctx.object == arm and ctx.mode == 'POSE'
+    bpy.ops.object.mode_set(mode='OBJECT')
+    mesh.modifiers.remove(modifier)
+    mesh.parent, mesh.parent_type, mesh.parent_bone = arm, 'BONE', arm.pose.bones[0].name
+    assert ov.detect(arm) == "Mechanical"
+    assert ops.taskboard_refresh() == {'FINISHED'}
+    assert not any(i.key.startswith('weights:') for i in items())
+    print("PASS Overview, menu, Properties, weight selection, mesh context and Pose Mode")
+
+    # An intentional mechanical bend restriction should not generate a pole warning.
+    bone = arm.pose.bones[0]
+    ik = bone.constraints.new('IK')
+    target_empty = bpy.data.objects.new("Independent IK target", None)
+    ctx.scene.collection.objects.link(target_empty)
+    ik.target = target_empty
+    ik.chain_count = 2
+    bone.lock_rotation = (True, True, False)
+    arm.data.bones[0].name = "head"
+    mesh.parent_bone = "head"
+    for coll in list(arm.data.collections_all):
+        coll.unassign(arm.data.bones[0])
+    assert ops.taskboard_refresh() == {'FINISHED'}
+    assert not any(i.key in {"poles", "face"} for i in items())
+    arm.bc_rig_type = "Humanoid"
+    assert items() is None
+    assert ops.taskboard_refresh() == {'FINISHED'}
+    assert find("face")
+    for profile in ("VRChat Avatar", "Creature", "Custom", "Automatic"):
+        arm.bc_rig_type = profile
+        assert ops.taskboard_refresh() == {'FINISHED'}
+        assert ov.detect(arm) == ("Mechanical" if profile == "Automatic" else profile)
+    bone.constraints.remove(ik)
+    assert ops.taskboard_refresh() == {'FINISHED'}
+    group = find("collections")
+    assert group.bones == ("head",)
+    assert act("DISMISS", group) == {'FINISHED'}
+    assert group in ov._split(arm, items())[1]
+    assert act("RESTORE", group) == {'FINISHED'}
+    assert group in ov._split(arm, items())[0]
+    assert act("BONES", group) == {'FINISHED'}
+    assert ctx.active_pose_bone.name == "head"
+    assert act("GROUP", group) == {'FINISHED'}
+    assert not any(i.key == "collections" for i in items())
+    assert act("GROUP", group) == {'CANCELLED'}
+    assert len(arm.data.bones["head"].collections) == 1
+    print("PASS automatic and explicit profiles, grouped fixes, dismissal, restore, stale action guard")
+
+    broken = bone.constraints.new("COPY_ROTATION")
+    broken.target, broken.subtarget = arm, "missing"
+    assert ops.taskboard_refresh() == {'FINISHED'}
+    assert find("links").critical
+    assert act("DISMISS", find("links")) == {'CANCELLED'}
+    bone.constraints.remove(broken)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    mesh.parent_bone = "missing"
+    assert ops.taskboard_refresh() == {'FINISHED'}
+    assert find("binding").critical
+    assert act("MESH", find("binding")) == {'FINISHED'}
+    assert ctx.object == mesh
+    mesh.parent_bone = "head"
+    assert ops.taskboard_refresh() == {'FINISHED'}
+    assert not any(i.critical for i in items())
+    assert items() == [] and not panel.BONEFORGE_PT_taskboard.poll(ctx)
+    bpy.ops.object.armature_add()
+    second = ctx.object
+    assert ov._results(second, ctx.scene) is None
+    assert ops.taskboard_refresh() == {'FINISHED'}
+    assert "boneforge.select_object" in operators(draw(ov.BF_MT_OverviewRigs))
+    assert ops.select_object(name=arm.name) == {'FINISHED'}
+    assert ctx.object == arm
+    print("PASS critical findings, missing parent, mesh selection and per-rig isolation")
+    bpy.ops.object.armature_add(enter_editmode=True)
+    flexible = ctx.object
+    root = flexible.data.edit_bones[0]
+    tip = flexible.data.edit_bones.new("tip")
+    tip.head, tip.tail, tip.parent = root.tail, (1, 0, 2), root
+    bpy.ops.object.mode_set(mode='POSE')
+    pole_check = flexible.pose.bones["tip"].constraints.new("IK")
+    pole_check.target, pole_check.chain_count = target_empty, 2
+    flexible.bc_rig_type = "Mechanical"
+    assert ops.taskboard_refresh() == {'FINISHED'}
+    report = ov._results(flexible, ctx.scene)
+    assert sum(i.key == "poles" for i in report) == 1
+    assert not any(i.key == "validator:structure:warn" for i in report)
+    for p in flexible.pose.bones:
+        p.lock_rotation = (True, True, False)
+    assert ops.taskboard_refresh() == {'FINISHED'}
+    assert not any(i.key == "poles" for i in ov._results(flexible, ctx.scene))
+    print("PASS one bend recommendation for a free chain, none for restricted mechanical hinges")
+
     for language in ('en', 'es', 'fr', 'pt', 'ja', 'ko', 'zh'):
         from boneforge.i18n import _load_lang
         if language != 'en':
             strings = _load_lang(language)
-            for key in ('Remaining Tasks', 'Refresh Results', 'Select an armature or a mesh bound to one.',
+            for key in ('Recommendations', 'Check Rig', 'Organize Collections', 'Refresh Results', 'Select an armature or a mesh bound to one.',
                         'Enable Advanced Rigging Systems in add-on preferences.',
                         'Rig Validator failed to register. Check the console for details.',
                         'Failed checks: {count}', 'Warnings: {count}'):
                 assert strings.get(key), (language, key)
     addon_utils.disable('boneforge', default_set=True)
-    print('PASS Task Board: unique Quick Wins + Remaining Tasks; correct counts/collapse; armature, parented/modifier mesh and Pose checks; invalid selection; disabled/missing validator; popup dispatch/results/refresh; seven languages')
+    print('PASS Task Board: Overview checks and actions; armature, parented/modifier mesh and Pose checks; invalid selection; disabled/missing validator; popup dispatch/results/refresh; seven languages')
 
 
 if __name__ == '__main__':

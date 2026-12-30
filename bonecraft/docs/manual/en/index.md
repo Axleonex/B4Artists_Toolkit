@@ -33,7 +33,7 @@ Use the chapter links below. PDF pagination changes when the manual is rebuilt.
 5. [Rig Tools](05-rig-tools.md) — rig UI, animation, weight and rig-control tools.
 6. [Rig Builder](06-rig-builder.md) — building a new rig, an illustrated Simple Human → mannequin → Auto-Rig → IK/FK workshop, and Bone Merge.
 7. [Mechanisms](07-mechanisms.md) — joints and links for props and machines: hinges, slides, gears, sequences.
-8. [VRChat Tools](08-vrchat.md) — VRChat, VRM and MMD tools, the I/O Hub and the Task Board.
+8. [VRChat Tools](08-vrchat.md) — VRChat, VRM and MMD tools, the I/O Hub and [Overview](05-rig-tools.md#overview).
 9. [CATS Tools](09-cats.md) — every CATS tool, one by one.
 10. [Quick Fixes and Glossary](10-reference.md) — common problems and the words this manual uses.
 11. [What's New](11-whats-new.md) — changes by version.

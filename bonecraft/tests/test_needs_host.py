@@ -28,9 +28,16 @@ GATED = {
 }
 
 
+class _PanelLayout(Rec):
+    """A fold returns a header and body. The shared Rec also tests older hosts without folds."""
+    def panel(self, *args, **kwargs):
+        self.log.append(("panel", args, kwargs))
+        return _PanelLayout(self.log), _PanelLayout(self.log)
+
+
 class Shim:
     def __init__(self):
-        self.layout = Rec([])
+        self.layout = _PanelLayout([])
 
 
 def _texts(log):
@@ -200,11 +207,11 @@ def run():
         log = _draw("BONEFORGE_PT_p2b_delta_mush", bpy.context)
         assert not any(n == "operator" and a and a[0] == "boneforge.select_object" for n, a, k in log)
 
-        # Rig Builder lists the Auto-Rig Wizard first, then Quick Rig, then Mannequin
+        # Rig Builder lists the Auto-Rig Wizard first, then Premade Rigs, then Rig Tools
         from boneforge.taskboard import sidebar as sb
-        assert sb.BF_PT_sb_wizard.bl_order < sb.BF_PT_sb_quick_rig.bl_order < sb.BF_PT_rb_mannequin.bl_order
+        assert sb.BF_PT_sb_wizard.bl_order < sb.BF_PT_sb_quick_rig.bl_order < sb.BF_PT_rb_tools.bl_order
         shelf = [getattr(bpy.types, n + "_Shelf").bl_order for n in ("BF_PT_sb_wizard", "BF_PT_sb_quick_rig",
-                                                                      "BF_PT_rb_mannequin")]
+                                                                      "BF_PT_rb_tools")]
         assert shelf[0] < shelf[1] < shelf[2], ("the viewport copies keep that order", shelf)
 
         # the rig is deleted: nothing in the BoneCraft, CATS or Rig Builder tab that shows while it exists

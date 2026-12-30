@@ -1,10 +1,10 @@
-# BoneCraft · [Download 9.14.0 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.14.0/BoneCraft-BFA-9.14.0.zip)
+# BoneCraft · [Download 9.30.4 (ZIP)](https://github.com/Axleonex/B4Artists_Toolkit/releases/download/bonecraft-v9.30.4/BoneCraft-BFA-9.30.4.zip)
 
 BoneCraft rigs a humanoid character so you can animate it with Anim Assist,
 and Ghost Tool. It is optional: the animation tools work on any
 rig, and BoneCraft does not need them.
 
-- [Add Rig Handles](../../bonecraft/docs/manual/en/07-mechanisms.md#add-rig-handles) (Add FK Handle, Add IK Handle, Add IK/FK Handles) | [Shape Library](../../bonecraft/docs/manual/en/07-mechanisms.md#shape-library) · [Bake Rig](../../bonecraft/docs/manual/en/07-mechanisms.md#bake-rig) · [Auto Control Rig](../../bonecraft/docs/manual/en/07-mechanisms.md#auto-control-rig) | [IK/FK Creator](../../bonecraft/docs/manual/en/07-mechanisms.md#ikfk-creator) | [Release notes](releases/9.14.0/RELEASE-NOTES.md) and [rig preparation guide](../../bonecraft/docs/rig-preparation.md)
+- [Overview](../../bonecraft/docs/manual/en/05-rig-tools.md#overview) | [Add Rig Handles](../../bonecraft/docs/manual/en/07-mechanisms.md#add-rig-handles) (Add FK Handle, Add IK Handle, Add IK/FK Handles) | [Shape Library](../../bonecraft/docs/manual/en/07-mechanisms.md#shape-library) · [Bake Rig](../../bonecraft/docs/manual/en/07-mechanisms.md#bake-rig) · [Auto Control Rig](../../bonecraft/docs/manual/en/07-mechanisms.md#auto-control-rig) | [IK/FK Rigging](../../bonecraft/docs/manual/en/07-mechanisms.md#ikfk-rigging) · [Viewport Switch](../../bonecraft/docs/manual/en/07-mechanisms.md#viewport-switch) | [Release notes](releases/9.30.4/RELEASE-NOTES.md) and [rig preparation guide](../../bonecraft/docs/rig-preparation.md)
 - **Requires:** Bforartists (it refuses to run on standard Blender)
 
 ## BoneCraft and BoneForge
@@ -49,19 +49,12 @@ For the manual's interface map, moved-tool paths and visibility settings, see th
 
 ## Rig a character
 
-1. Select the character's mesh. In **Rig Builder**, start the wizard
-   and run detection. Markers appear on the joints; drag any that are off.
-2. Continue to fingers and face markers (**Guess** places them), then
-   **Generate Rig**.
-3. For the engine control rig (twist bones, skirt bones, face controls,
-   joint correctives), turn on those review-step options, then click
-   **Build Control Rig** on the wizard's last step, before **Close Wizard**.
-4. Animate with the **Control Picker** and **Control Layer** panels on the
-   **BoneCraft** tab (IK/FK switch, bake, pole follow).
-5. Optional: retarget a walk or run clip from the **Retarget** panel, and
-   export from **Import / Export -> Game Export** on the **CATS** tab
-   (VRChat, Unity, Unreal). VRChat and
-   Unity humanoid exports arrive in a T-pose; your scene is not changed.
+1. Select the character mesh. In **Rig Builder → One Click Rig**, pick IK or FK and choose **Human Rig**. For fingers, select 1, 2, 3 or 5 per hand and choose **Human Rig + Fingers**.
+2. For manual adjustments, start **Rigging Wizard** instead. Choose IK, FK or both, then select and move the detected markers using the viewport arrows.
+3. At **Review**, choose a [target preset](../../bonecraft/docs/rig-builder-9.30.md) or keep **BoneCraft Default**. Use **Generation Settings** to adjust the skeleton, skinning and optional controls. Click **Generate Rig** when ready.
+4. For a supported export preset, click **Export FBX** or **Export GLB**. Some targets need a separate conversion or retargeting step.
+
+The **Show in Front** lock in **BoneCraft → Overview** starts on. Turn it off for the active rig and future builds. Turn it back on to bring the scene’s editable rigs to the front.
 
 ### Premade rigs shelf
 

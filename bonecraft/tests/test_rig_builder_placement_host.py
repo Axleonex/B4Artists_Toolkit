@@ -12,7 +12,7 @@ import bpy
 
 import boneforge
 
-RB = ("BF_PT_rb_setup", "BF_PT_sb_quick_rig", "BF_PT_sb_wizard", "BF_PT_rb_mannequin")
+RB = ("BF_PT_rb_setup", "BF_PT_sb_quick_rig", "BF_PT_sb_wizard")
 SHELF = "_Shelf"
 
 

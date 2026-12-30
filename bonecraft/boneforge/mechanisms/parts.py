@@ -89,6 +89,8 @@ def _rig_for(context, meshes):
             return ob.parent
     data = bpy.data.armatures.new("Mechanism Rig")
     arm = bpy.data.objects.new("Mechanism Rig", data)
+    from boneforge.core.prefs import rigs_in_front
+    arm.show_in_front = rigs_in_front(context)
     meshes[0].users_collection[0].objects.link(arm)
     return arm
 

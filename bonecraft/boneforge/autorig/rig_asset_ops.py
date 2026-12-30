@@ -39,6 +39,12 @@ def reference(context, operator):
 def capture_target(operator, context):
     active = context.active_object
     mesh = active if active is not None and active.type == 'MESH' else None
+    # A click may compare successive starters. A drag retains its drop point.
+    if (mesh is None and getattr(operator, 'fit_to_active_mesh', False)
+            and not operator.use_drop_location and not operator.parent_with_auto_weights):
+        item = ra.starter_from_reference(operator.relative_asset_identifier)
+        if item:
+            mesh = qh.previous_human_target(context, item['op_id'])
     operator.target_mesh_name = mesh.name if mesh else ""
     operator.target_mesh_uid = str(mesh.session_uid) if mesh else ""
     operator.target_captured = True
@@ -79,10 +85,8 @@ class BONEFORGE_OT_add_starter_asset(Operator):
 
     @classmethod
     def poll(cls, context):
-        if context.mode != 'OBJECT':
-            cls.poll_message_set("Switch to Object Mode to add a starter rig")
-            return False
-        return True
+        from .builder_access import can_start
+        return can_start(cls, context)
 
     def invoke(self, context, event):
         self.relative_asset_identifier = reference(context, self)

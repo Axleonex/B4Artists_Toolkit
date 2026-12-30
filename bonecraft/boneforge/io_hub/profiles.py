@@ -79,6 +79,12 @@ EXPORT_PROFILES = {
     },
 }
 
+# Keep the existing enum order stable by sorting the animation profile last.
+EXPORT_PROFILES["wizard_animation"] = dict(
+    EXPORT_PROFILES["generic_fbx"], name="Animation (Humanoid)",
+    deform_only=True, add_leaf_bones=False, checks=("structure", "weights"),
+)
+
 _REQUIRED_KEYS = {
     "name", "container", "axis_forward", "axis_up", "primary_bone_axis",
     "secondary_bone_axis", "deform_only", "add_leaf_bones", "root_motion",

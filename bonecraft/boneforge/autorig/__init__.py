@@ -79,6 +79,8 @@ _SUBMODULE_NAMES = (
     "rig_assets",        # BoneCraft Rigs asset library + shelf
     "mannequin",
     "rig_build",     # control-rig construction engine (BFA)
+    "simple_rig",
+    "custom_rig",
     "rig_revision",  # staged animation-compatible revisions (BFA)
     "joint_correctives",   # bend-driven corrective shape keys (BFA)
     "face_controls",       # eye aim, lids, lip follow on wizard faces (BFA)

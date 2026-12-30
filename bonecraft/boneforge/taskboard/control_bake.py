@@ -3,11 +3,16 @@ import bpy
 from boneforge.i18n import T
 
 
-def _scope(ctx, whole):
+def _scope(ctx, whole, chain_uid=""):
     from . import control_rig as fk, ik_chain as ik
     arm = ctx.object
     pairs = fk._pairs(arm)
-    picked = arm.pose.bones if whole else fk._selection(ctx)
+    if chain_uid:
+        if ik._active(ctx) != chain_uid:
+            raise ValueError(T("Select an IK/FK chain."))
+        picked = ik._parts(arm, chain_uid)[0]
+    else:
+        picked = arm.pose.bones if whole else fk._selection(ctx)
     sources = {pairs[p.name][0].name for p in picked if p.name in pairs}
     uids = {pairs.get(p.name, (p,))[0].get(ik.ID) for p in picked} - {None}
     links, helpers = [], []
@@ -172,11 +177,16 @@ class BF_OT_bake_handles(bpy.types.Operator):
     bl_label = "Bake Rig"
     bl_description = "Key evaluated poses on original bones and verify every frame before removing controls"
     bl_options = {'REGISTER', 'UNDO'}
+    chain_uid: bpy.props.StringProperty(options={'HIDDEN', 'SKIP_SAVE'})
     whole: bpy.props.BoolProperty(name="Entire Armature")
     start: bpy.props.IntProperty(name="Start", default=1)
     end: bpy.props.IntProperty(name="End", default=250)
     backup: bpy.props.BoolProperty(name="Keep Backup", default=True)
     remove: bpy.props.BoolProperty(name="Remove Controls", default=True)
+
+    @classmethod
+    def description(cls, context, properties):
+        return T("Bake only this rig to its original bones" if properties.chain_uid else cls.bl_description)
 
     @classmethod
     def poll(cls, context):
@@ -188,7 +198,13 @@ class BF_OT_bake_handles(bpy.types.Operator):
         return context.window_manager.invoke_props_dialog(self, width=330)
 
     def draw(self, context):
-        self.layout.prop(self, "whole", text=T("Entire Armature"))
+        if self.chain_uid:
+            from . import ik_chain, ik_picker
+            chain, parts = ik_chain._parts(context.object, self.chain_uid)
+            if chain and "Target" in parts:
+                self.layout.label(text=parts["Target"].get(ik_picker.NAME) or ik_picker.span(chain), translate=False)
+        else:
+            self.layout.prop(self, "whole", text=T("Entire Armature"))
         row = self.layout.row()
         row.prop(self, "start")
         row.prop(self, "end")
@@ -199,7 +215,7 @@ class BF_OT_bake_handles(bpy.types.Operator):
 
     def execute(self, context):
         try:
-            scope = _scope(context, self.whole)
+            scope = _scope(context, self.whole, self.chain_uid)
             frames = range(self.start, self.end+1)
             if not frames or len(frames)*len(scope[0]) > 500000:
                 raise ValueError("Check frame range · maximum 500000 bone samples")

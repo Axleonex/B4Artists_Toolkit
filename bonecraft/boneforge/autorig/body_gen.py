@@ -441,7 +441,7 @@ def _build_leg_with_foot(edit_bones, hip, knee, ankle, toe, heel, side, parent_b
 
 # ── Main generation function ──────────────────────────────────
 
-def generate_body_rig(context, session):
+def generate_body_rig(context, session, *, include_targets=True):
     """Generate a body armature from the session's marker and derived joint data.
 
     Creates an armature with Rigify-compatible bone names, organized into
@@ -509,6 +509,8 @@ def generate_body_rig(context, session):
     armature_data = bpy.data.armatures.new("BoneForge_Body")
     armature_data.display_type = 'OCTAHEDRAL'
     armature_obj = bpy.data.objects.new("BoneForge_Body", armature_data)
+    from boneforge.core.prefs import rigs_in_front
+    armature_obj.show_in_front = rigs_in_front(context)
 
     # Link directly to the scene's root collection so the armature
     # is guaranteed visible in the active view layer.  Do NOT link to
@@ -562,6 +564,20 @@ def generate_body_rig(context, session):
         side='R', parent_bone=spine_root, bone_map=bone_map,
     )
 
+    if getattr(session, 'target_root', False):
+        root = edit_bones.new('root')
+        root.head = (pelvis.x, pelvis.y, min(heel_left.z, heel_right.z, toe_left.z, toe_right.z))
+        root.tail = root.head + Vector((0, max(.001, (head_top - pelvis).length * .15), 0))
+        root.use_deform = False
+        for bone in edit_bones:
+            if bone != root and bone.parent is None:
+                bone.parent = root
+
+    # Quick FK is a rotation-only skeleton. Preserve the wizard's target
+    # layout by default, including rigs that switch between IK and FK.
+    if not include_targets:
+        for name in BODY_IK_BONE_NAMES:
+            edit_bones.remove(edit_bones[bone_map.pop(name)])
     bone_count = len(edit_bones)
 
     # ── Assign bones to collections ───────────────────────────

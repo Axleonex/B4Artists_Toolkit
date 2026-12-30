@@ -406,13 +406,7 @@ def _mesh_to_bone_menu(self, context):
 
 
 class BF_PT_sb_overview(Panel):
-    """BoneCraft -> Overview hub: project strip, Task Board, Rig Notes.
-
-    Sits at order=-1000 so it dominates the BoneCraft tab. Acts as a
-    persistent project strip — avatar name, quick health, and notes —
-    rather than a navigation hub. Task Board and Rig Notes are children
-    registered by panel.py and here respectively.
-    """
+    """Select a rig and run checks. Keep recommendations and notes folded."""
     bl_label       = " "
     bl_idname      = "BF_PT_sb_overview"
     bl_space_type  = _SPACE
@@ -434,25 +428,28 @@ class BF_PT_sb_overview(Panel):
         return True
 
     def draw(self, context):
-        if not (_avatar_armature(context) is not None):
-            from boneforge.core import needs
-            from boneforge.mechanisms import part_prep
-            if part_prep.can_draw(context) and part_prep.draw_entry(self.layout, context):
-                return
-            needs.draw(self.layout, context, 'Overview needs an avatar: select its armature or one of its meshes.', ('ARMATURE',))
-            return
-        from boneforge.core import find_avatar_armature
-        arm = find_avatar_armature(context)
-        if arm is None:
-            return
-        from boneforge.core.helpers import draw_wrapped
-        draw_wrapped(self.layout, context, arm.name, icon='ARMATURE_DATA')
-        from .panel import get_health_score, _score_icon
-        score, label = get_health_score(arm)
-        row = self.layout.row(align=True)
-        row.label(text=f"{score} {label}", icon=_score_icon(score))
-        row.operator("boneforge.open_health_check", text="", icon="VIEWZOOM")
-        row.operator("boneforge.taskboard_refresh", text="", icon="FILE_REFRESH")
+        from . import overview
+
+        from boneforge.core.helpers import _prefs
+        prefs = _prefs(context)
+        if hasattr(prefs, "lock_in_front"):
+            front = self.layout.operator(
+                "wm.context_toggle", text=T("Show in Front"),
+                icon='LOCKED' if prefs.lock_in_front else 'UNLOCKED',
+                depress=prefs.lock_in_front,
+            )
+            front.data_path = 'preferences.addons["boneforge"].preferences.lock_in_front'
+        else:
+            self.layout.operator("boneforge.toggle_in_front", text=T("Show in Front"),
+                                 icon='UNLOCKED')
+        locked = context.tool_settings.lock_object_mode
+        button = self.layout.operator(
+            "wm.context_toggle",
+            text=T("Unlock Object Modes") if locked else T("Lock Object Modes"),
+            icon='UNLOCKED' if locked else 'LOCKED',
+        )
+        button.data_path = "tool_settings.lock_object_mode"
+        overview.draw(self.layout, context)
 
 
 class BF_PT_sb_rig_notes(Panel):
@@ -485,7 +482,7 @@ class BF_PT_sb_rig_notes(Panel):
 # =============================================================
 
 class BF_PT_rb_setup(Panel):
-    """Rig Builder -> Setup hub: Quick Rig, Auto-Rig Wizard, Mannequin."""
+    """Rig Builder -> Setup hub for human builds, starter skeletons and rig tools."""
     bl_label       = " "
     bl_idname      = "BF_PT_rb_setup"
     bl_space_type  = _SPACE
@@ -505,22 +502,43 @@ class BF_PT_rb_setup(Panel):
 
     def draw(self, context):
         layout = rb_draw_target(self, context).layout
-        from boneforge.mechanisms import part_prep
-        if part_prep.can_draw(context):
-            part_prep.draw_entry(layout, context)
-        if context.active_object is None or context.active_object.type not in {'ARMATURE', 'MESH'}:
-            layout.label(
-                text=T("Pick a rig source below to start."),
-                icon='INFO',
-            )
+        if hasattr(context.scene, 'bc_simple_fit'):
+            from boneforge.autorig.simple_rig import draw_body
+            draw_body(layout, context)
+        else:
+            layout.label(text=T("Enable Auto-Rig tools."), icon='INFO')
 
 
 # =============================================================
 # HUB: Setup Rigging  (order=10)
 # =============================================================
 
+class BF_OT_toggle_in_front(bpy.types.Operator):
+    """Draw the active rig in front of other objects, even when a linked mesh is selected"""
+    bl_idname = "boneforge.toggle_in_front"
+    bl_label = "Show in Front"
+    bl_options = {'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        arm = _avatar_armature(context)
+        if arm is None:
+            cls.poll_message_set(T("Select an armature or a mesh bound to one."))
+            return False
+        from boneforge.core.helpers import _prefs
+        if arm.show_in_front and getattr(_prefs(context), 'lock_in_front', False):
+            cls.poll_message_set(T("Unlock to change this rig only."))
+            return False
+        return arm.is_editable and not arm.is_property_readonly("show_in_front")
+
+    def execute(self, context):
+        arm = _avatar_armature(context)
+        arm.show_in_front = not arm.show_in_front
+        return {'FINISHED'}
+
+
 class BF_PT_sb_setup(Panel):
-    """BoneCraft -> Setup hub: retarget, Rigify config."""
+    """Attach meshes and configure joints and handles."""
     bl_label       = " "
     bl_idname      = "BF_PT_sb_setup"
     bl_space_type  = _SPACE
@@ -542,13 +560,6 @@ class BF_PT_sb_setup(Panel):
         return True
 
     def draw(self, context):
-        locked = context.tool_settings.lock_object_mode
-        button = self.layout.operator(
-            "wm.context_toggle",
-            text=T("Unlock Object Modes") if locked else T("Lock Object Modes"),
-            icon='UNLOCKED' if locked else 'LOCKED',
-        )
-        button.data_path = "tool_settings.lock_object_mode"
         _draw_mesh_to_bone(self.layout, context)
         if context.mode == 'POSE':
             return
@@ -608,255 +619,158 @@ class BF_PT_sb_management(Panel):
 
 class BF_PT_sb_quick_rig(Panel):
     """Premade Quick Rig library — Rig Builder tab."""
-    bl_options = {"DEFAULT_CLOSED"}
     bl_label       = " "
     bl_idname      = "BF_PT_sb_quick_rig"
     bl_space_type  = _SPACE
     bl_region_type = _REGION
     bl_category    = _RB_CAT
     bl_parent_id   = "BF_PT_rb_setup"
-    bl_order       = 2                     # after the Auto-Rig Wizard (owner, 2026-10-10)
+    bl_order       = 2
 
     def draw_header(self, context):
-        rb_draw_target(self, context).layout.label(text=T("Quick Rig - premade armatures"))
+        rb_draw_target(self, context).layout.label(text=T("Premade Rigs"))
 
     @classmethod
     def poll(cls, context):
         return True
 
     def draw(self, context):
-        BF_PT_sb_quick_rig._draw_quick_rig(rb_draw_target(self, context), context)
+        if not hasattr(context.scene, 'bc_simple_fit'):
+            self.layout.label(text=T("Enable Auto-Rig tools."), icon='INFO')
+            return
+        BF_PT_sb_quick_rig._draw_quick_rig(self, context)
 
     def _draw_quick_rig(self, context):
+        from boneforge.autorig import builder_access, quick_skin
+        from boneforge.autorig.simple_rig import draw_starters
+        from boneforge.core.helpers import options_fold
+
         layout = self.layout
+        reason = builder_access.start_reason(context)
+        builder_access.note(layout, context, reason)
+        layout.label(text=T("Human Skeletons"))
+        draw_starters(layout.column(align=True), context, 'humans', show_reason=False)
+        layout.separator(factor=.6)
+        layout.label(text=T("Animal Rigs"))
+        draw_starters(layout, context, 'animals', show_reason=False)
+        layout.separator(factor=.6)
+        if reason:
+            row = layout.row()
+            row.enabled = False
+            row.operator("boneforge.quick_skin", text=T("Quick Skin"), icon='MOD_ARMATURE')
+        else:
+            quick_skin.draw_skin(layout, context)
+        body = options_fold(layout, 'bc_template_mannequin', 'Mannequin')
+        if body is not None:
+            _delegate_draw(self, context,
+                           "boneforge.autorig.mannequin",
+                           "BF_PT_MannequinPanel",
+                           target=_CompactPanel(self, body))
 
-        from boneforge.autorig.quick_human import (
-            discover_rigify_metarigs,
-            FALLBACK_OP_ID,
-        )
-        from boneforge.core.helpers import draw_helper, options_fold
 
+class BF_PT_rb_tools(Panel):
+    """Tools for existing rigs belong outside the animal library."""
+    bl_label = " "
+    bl_idname = "BF_PT_rb_tools"
+    bl_space_type = _SPACE
+    bl_region_type = _REGION
+    bl_category = _RB_CAT
+    bl_parent_id = "BF_PT_rb_setup"
+    bl_options = {'DEFAULT_CLOSED'}
+    bl_order = 4
+
+    @classmethod
+    def poll(cls, context):
+        return True
+
+    def draw_header(self, context):
+        self.layout.label(text=T("Rig Tools"))
+
+    def draw(self, context):
+        from boneforge.autorig.simple_rig import draw_starters
+        from boneforge.core.helpers import options_fold
+        layout = rb_draw_target(self, context).layout
+        extra = options_fold(layout, 'bc_more_starters', 'More Rigify rigs')
+        if extra is not None:
+            draw_starters(extra, context, 'other')
         scene = context.scene
-
-        col = layout.column(align=True)
-
-        # Guard: scene may be None in headless/background render contexts.
-        if scene is None:
-            col.label(text="No active scene.", icon='ERROR')
-            return
-
         active = context.active_object
+        from boneforge.autorig import builder_access, quick_human
+        reason = builder_access.start_reason(context)
         if (active is not None and active.type == 'ARMATURE'
                 and "bonecraft_dropped_rig" in active):
-            box = layout.box()
+            box = self.layout.box()
+            box.enabled = not reason
             box.label(text=T("Dropped rig: fit it to a mesh"))
             box.prop(scene, "boneforge_drop_target_mesh", text=T("Mesh"))   # which mesh: needed first
             box.operator("boneforge.fit_dropped_rig",
                          text=T("Fit Dropped Rig"), icon='MOD_SHRINKWRAP')
 
-        # Safe accessors — fall back to sane defaults if scene props are not
-        # yet registered (e.g. autorig module still loading on first draw).
-        def _sp(name, default):
-            v = getattr(scene, name, None)
-            return v if v is not None else default
+        from boneforge.mechanisms import part_prep
+        from boneforge.core.helpers import draw_wrapped
+        if part_prep.can_draw(context):
+            part_prep.draw_entry(layout, context)
+        elif hasattr(context.window_manager, 'bonecraft_mech_prep'):
+            builder_access.note(layout, context, "Select a mesh in Object or Edit Mode to scan parts.")
+            row = layout.row()
+            row.enabled = False
+            row.operator("boneforge.mech_scan_parts", text=T("Scan for Mechanical Parts"), icon='MOD_BUILD')
 
-        rigify_rigs = discover_rigify_metarigs()
-
-        groups = {"humans": [], "quadrupeds": [], "other": [], "unknown": []}
-        for rig_descriptor in rigify_rigs:
-            groups[rig_descriptor["group"]].append(rig_descriptor)
-
-        if rigify_rigs:
-            col.label(text=f"Rigify metarigs ({len(rigify_rigs)}):")
-            for group_key, group_label in (
-                ("humans", "Humans"),
-                ("quadrupeds", "Quadrupeds"),
-                ("other", "Other"),
-                ("unknown", "Other"),
-            ):
-                try:
-                    self._draw_group(col, groups[group_key], group_label, scene)
-                except Exception as exc:
-                    logger.exception(
-                        "[BoneCraft] Quick Rig %s group draw failed",
-                        group_key,
-                    )
-                    col.label(
-                        text=f"[{group_label} group failed: {exc}]",
-                        icon='ERROR',
-                    )
-        else:
-            enable_box = col.box()
-            enable_row = enable_box.row()
-            enable_row.scale_y = 1.5
-            enable_row.operator(
-                "boneforge.enable_rigify",
-                text=T("Enable Rigify"),
-                icon='PLUGIN',
-            )
-            enable_box.label(
-                text=T("Rigify must be enabled to select Rigify default rigs."),
-                icon='INFO',
-            )
-
-        col.separator(factor=0.5)
-        col.label(text=T("No Rigify required:"))
-        op = col.operator(
-            "boneforge.add_quick_rig",
-            text=T("BoneCraft Basic Humanoid (19 bones)"),
-            icon='OUTLINER_OB_ARMATURE',
-        )
-        op.rig_op_id = FALLBACK_OP_ID
-        op.rig_label = "BoneCraft Humanoid"
-        # act first, tune later: fit, weights, controllers and pose are the operator's own options,
-        # remembered from the last rig and adjusted after the click (owner's UI critique, 2026-10-10)
-        draw_helper(layout, context, T("Fit, weights, controllers and pose: adjust them after adding, "
-                                       "in the Adjust Last Operation panel."))
-
-        from boneforge.autorig.quick_human import _is_rigify_metarig
-        more = options_fold(layout, "bc_quick_rig_more", text="Troubleshooting")
-        if more is None:
-            pass
-        elif _is_rigify_metarig(context.active_object):
-            col.separator()
-            row = more.row(align=True)
-            row.scale_y = 1.2
-            row.operator(
-                "boneforge.generate_rigify_control_rig",
-                text=T("Generate Control Rig (active metarig)"),
-                icon='CON_KINEMATIC',
-            )
-        elif (
-            context.active_object is not None
-            and context.active_object.type == "ARMATURE"
-        ):
-            more.operator(
-                "boneforge.inspect_rigify_controls",
-                text=T("Inspect Active Rig Controls"),
-                icon='VIEWZOOM',
-            )
-
-        col.label(
-            text=T("Need precise marker placement? Use the Auto-Rig Wizard above."),
-            icon='INFO',
-        )
-
-        col.separator()
-        col.label(text=T("Switch active rig's rest pose:"))
-        pose_row = col.row(align=True)
+        active_is_armature = _active_is(context, 'ARMATURE')
+        metarig = (active_is_armature and quick_human._is_rigify_metarig(active)
+                   and not active.data.get("rig_id")
+                   and any(getattr(b, 'rigify_type', '') for b in active.pose.bones))
+        if reason or not metarig:
+            builder_access.note(layout, context, reason or "Select a Rigify metarig to generate controls.")
+        row = layout.column()
+        row.enabled = metarig and not reason
+        row.operator("boneforge.generate_rigify_control_rig", text=T("Generate Control Rig"), icon='CON_KINEMATIC')
+        layout.operator("boneforge.inspect_rigify_controls", text=T("Inspect Active Rig Controls"), icon='VIEWZOOM')
+        layout.separator()
+        layout.label(text=T("Switch active rig's rest pose:"))
+        pose_row = layout.row(align=True)
         pose_row.scale_y = 1.2
-        active_is_armature = (
-            context.active_object is not None
-            and context.active_object.type == "ARMATURE"
-        )
-        pose_row.enabled = active_is_armature
-        t_pose_op = pose_row.operator(
-            "boneforge.set_rest_pose",
-            text=T("T-Pose"),
-            icon='ARMATURE_DATA',
-        )
-        t_pose_op.pose_type = "T_POSE"
-        a_pose_op = pose_row.operator(
-            "boneforge.set_rest_pose",
-            text=T("A-Pose"),
-            icon='ARMATURE_DATA',
-        )
-        a_pose_op.pose_type = "A_POSE"
-        if not active_is_armature:
-            col.label(
-                text=T("Select an armature to enable T-Pose / A-Pose."),
-                icon='INFO',
-            )
-
-        if more is not None:
-            more.operator(
-                "boneforge.diagnose_quick_rig",
-                text=T("Diagnose Quick Rig (print to console)"),
-                icon='CONSOLE',
-            )
-
-    def _draw_group(self, col, rigs, group_label, scene):
-        """Render two-buttons-per-row grid for a metarig group."""
-        if not rigs:
-            return
-        col.label(text=group_label, icon='BLANK1')
-        rig_index = 0
-        while rig_index < len(rigs):
-            row = col.row(align=True)
-            for column_index in range(2):
-                descriptor_index = rig_index + column_index
-                if descriptor_index >= len(rigs):
-                    row.label(text="")
-                    continue
-                rig_descriptor = rigs[descriptor_index]
-                try:
-                    op = row.operator(
-                        "boneforge.add_quick_rig",
-                        text=rig_descriptor["label"],
-                        icon='OUTLINER_OB_ARMATURE',
-                    )
-                    op.rig_op_id = rig_descriptor["op_id"]
-                    op.rig_label = rig_descriptor["label"]
-                except Exception as exc:
-                    logger.exception(
-                        "[BoneCraft] Quick Rig button render failed: %s",
-                        rig_descriptor,
-                    )
-                    row.label(
-                        text=f"[{rig_descriptor.get('rig_name', '?')} "
-                             f"failed: {exc}]",
-                        icon='ERROR',
-                    )
-            rig_index += 2
+        pose_row.enabled = active_is_armature and not reason
+        for label, pose in (("T-Pose", "T_POSE"), ("A-Pose", "A_POSE")):
+            pose_row.operator("boneforge.set_rest_pose", text=T(label), icon='ARMATURE_DATA').pose_type = pose
+        if not active_is_armature and not reason:
+            draw_wrapped(layout, context, T("Select an armature to enable T-Pose / A-Pose."), icon='INFO')
+        layout.operator("boneforge.diagnose_quick_rig",
+                        text=T("Diagnose Quick Rig (print to console)"), icon='CONSOLE')
 
 
 class BF_PT_sb_wizard(Panel):
     """Auto-Rig Wizard — Rig Builder tab."""
+    bl_options = {"DEFAULT_CLOSED"}
     bl_label       = " "
     bl_idname      = "BF_PT_sb_wizard"
     bl_space_type  = _SPACE
     bl_region_type = _REGION
     bl_category    = _RB_CAT
     bl_parent_id   = "BF_PT_rb_setup"
-    bl_order       = 1                     # first in Rig Builder (owner, 2026-10-10)
+    bl_order       = 1
 
     def draw_header(self, context):
-        rb_draw_target(self, context).layout.label(text=T("Auto-Rig Wizard"))
+        rb_draw_target(self, context).layout.label(text=T("Rigging Wizard"))
 
     @classmethod
     def poll(cls, context):
         return True
 
     def draw(self, context):
-        _delegate_draw(self, context,
-                       "boneforge.autorig.wizard",
-                       "BF_PT_WizardPanel",
-                       target=rb_draw_target(self, context))
-
-
-class BF_PT_rb_mannequin(Panel):
-    """Mannequin generation — Rig Builder tab."""
-    bl_options = {"DEFAULT_CLOSED"}
-    bl_label       = " "
-    bl_idname      = "BF_PT_rb_mannequin"
-    bl_space_type  = _SPACE
-    bl_region_type = _REGION
-    bl_category    = _RB_CAT
-    bl_parent_id   = "BF_PT_rb_setup"
-    bl_order       = 3
-
-    def draw_header(self, context):
-        self.layout.label(text=T("Mannequin"))
-
-    @classmethod
-    def poll(cls, context):
-        return True
-
-    def draw(self, context):
-        _delegate_draw(self, context,
-                       "boneforge.autorig.mannequin",
-                       "BF_PT_MannequinPanel",
-                       target=rb_draw_target(self, context))
+        from boneforge.autorig import builder_access, custom_rig
+        target = rb_draw_target(self, context)
+        scene = context.scene
+        wizard = getattr(scene, 'boneforge_autorig_session', None)
+        if wizard is None:
+            builder_access.note(target.layout, context, "Enable Auto-Rig tools.")
+            return
+        # The running wizard owns its navigation, including Cancel and Done.
+        if not wizard.is_active:
+            builder_access.note(target.layout, context, builder_access.start_reason(context))
+        _delegate_draw(self, context, "boneforge.autorig.wizard", "BF_PT_WizardPanel", target=target)
+        if hasattr(scene, 'bc_custom'):
+            custom_rig.draw_options(target.layout, context)
 
 
 class _BuilderSection:
@@ -871,7 +785,7 @@ class _BuilderSection:
 
 class BF_PT_sb_rigify(_BuilderSection, Panel):
     bl_idname = "BF_PT_sb_rigify"
-    bl_order = 4
+    bl_order = 5
 
     def draw_header(self, context):
         self.layout.label(text=T("Generated Rig"))
@@ -887,7 +801,7 @@ class BF_PT_sb_rigify(_BuilderSection, Panel):
 
 class BF_PT_sb_retarget(_BuilderSection, Panel):
     bl_idname = "BF_PT_sb_retarget"
-    bl_order = 5
+    bl_order = 6
 
     def draw_header(self, context):
         self.layout.label(text=T("Retarget Animation"))
@@ -1522,6 +1436,7 @@ class BF_PT_sb_rig_readme(Panel):
 # =============================================================
 
 _CLASSES = (
+    BF_OT_toggle_in_front,
     # Project strip + children
     BF_PT_sb_overview,
     BF_PT_sb_rig_notes,
@@ -1552,9 +1467,9 @@ _CLASSES = (
 # (rb_placement.SCENE_PLACEMENT); the Scene tab exists whatever is selected.
 RB_CLASSES = (
     BF_PT_rb_setup,        # parent before children
-    BF_PT_sb_quick_rig,
     BF_PT_sb_wizard,
-    BF_PT_rb_mannequin,
+    BF_PT_sb_quick_rig,
+    BF_PT_rb_tools,
     BF_PT_sb_rigify,
     BF_PT_sb_retarget,
     BF_PT_rb_import,
@@ -1598,7 +1513,7 @@ def _register_rig_builder_shelf():
             "bl_region_type": region,
             "bl_category": rb_placement.RB_CATEGORY,
             "bl_options": set(getattr(orig, "bl_options", set())),
-            "bl_order": getattr(orig, "bl_order", 0),    # the Auto-Rig Wizard first, as in the Scene tab
+            "bl_order": getattr(orig, "bl_order", 0),
             "draw": orig.draw,
             "draw_header": orig.draw_header,
         })

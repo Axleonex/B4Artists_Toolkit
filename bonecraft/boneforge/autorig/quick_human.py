@@ -30,6 +30,7 @@ from bpy.props import BoolProperty, EnumProperty, StringProperty
 from bpy.types import Operator
 from mathutils import Matrix, Vector
 from boneforge.i18n import T
+from boneforge.core.prefs import rigs_in_front
 
 logger = logging.getLogger(__name__)
 
@@ -37,12 +38,10 @@ logger = logging.getLogger(__name__)
 # Sentinel value for the BoneForge built-in fallback skeleton.
 FALLBACK_OP_ID = "boneforge.fallback_humanoid"
 
-# Nominal max-bbox-dimension (metres) for each Rigify metarig at
-# default scale, used for "fit to mesh" scaling. Falls back to 1.7 m
-# (human) when the rig name isn't in the table.
+# Human templates have different actual heights. Only non-human rigs
+# use the nominal longest dimension for mesh fitting.
+_HUMAN_HEIGHT = 1.70
 _NOMINAL_DIMENSIONS = {
-    "human":            1.70,  # height
-    "basic_human":      1.70,
     "quadruped":        1.30,  # length
     "basic_quadruped":  1.30,
     "wolf":             1.40,  # length
@@ -61,6 +60,8 @@ _LABEL_OVERRIDES = {
 
 # Grouping for the UI. Anything not listed lands in 'Other'.
 _GROUP_HUMANS = ("human", "basic_human")
+_HUMAN_STARTERS = (*_GROUP_HUMANS, "fallback")
+_HUMAN_OPS = {FALLBACK_OP_ID, *(f"object.armature_{name}_metarig_add" for name in _GROUP_HUMANS)}
 _GROUP_QUADRUPEDS = (
     "quadruped", "basic_quadruped", "wolf", "cat", "horse",
 )
@@ -234,6 +235,8 @@ def _generate_rigify_control_rig(context, metarig):
 
     metarig["boneforge_is_rigify_metarig_source"] = 1
     generated_rig["boneforge_generated_from_metarig"] = metarig.name
+    if getattr(metarig, 'bc_skin_mesh', None):
+        generated_rig.bc_skin_mesh = metarig.bc_skin_mesh
     try:
         metarig.hide_set(True)
         metarig.hide_viewport = True
@@ -282,7 +285,7 @@ def _prepare_generated_control_rig_for_editing(context, generated_rig):
     bpy.ops.object.select_all(action="DESELECT")
     generated_rig.select_set(True)
     context.view_layer.objects.active = generated_rig
-    generated_rig.show_in_front = True
+    generated_rig.show_in_front = rigs_in_front(context)
 
     # v3.7.2: don't force WIRE — in WIRE mode, DEF bones (no custom shape)
     # collapse to thin head-tail lines and get visually drowned out by
@@ -375,6 +378,9 @@ def _build_fallback_skeleton(context) -> bpy.types.Object:
     arm_data = bpy.data.armatures.new(name="HumanArmature")
     arm_obj = bpy.data.objects.new(name="HumanArmature", object_data=arm_data)
     context.collection.objects.link(arm_obj)
+    # Fit applies scale to the selection. Never apply it to the source mesh.
+    bpy.ops.object.select_all(action='DESELECT')
+    arm_obj.select_set(True)
     context.view_layer.objects.active = arm_obj
 
     bpy.ops.object.mode_set(mode="EDIT")
@@ -403,12 +409,45 @@ def _build_fallback_skeleton(context) -> bpy.types.Object:
 DROPPED_RIG_PROP = "bonecraft_dropped_rig"
 
 
-def fit_armature_to_bbox(context, armature, bbox_min, bbox_max, rig_name):
-    """Scale *armature* to the bbox's largest side and stand it on the bbox floor.
+def previous_human_target(context, op_id):
+    """Keep the unbound Quick Skin target when comparing human starters."""
+    rig = context.active_object
+    if (op_id not in _HUMAN_OPS or not rig or rig.type != 'ARMATURE'
+            or not rig.select_get()):
+        return None
+    mesh = getattr(rig, "bc_skin_mesh", None)
+    if (mesh and context.view_layer.objects.get(mesh.name) == mesh
+            and mesh.visible_get() and not mesh.find_armature()):
+        return mesh
+    return None
 
-    *armature* must be the only selected object (``transform_apply`` acts
-    on the selection).
-    """
+
+def _size_human(armature, height, floor):
+    """Use actual rest endpoints, independent of template pose and arm span."""
+    zs = [point.z for bone in armature.data.bones
+          for point in (bone.head_local, bone.tail_local)]
+    if not zs or max(zs) - min(zs) < 1e-6:
+        return
+    bottom = min(zs)
+    factor = height / (max(zs) - bottom)
+    # Change the skeleton itself, keeping the origin at the soles and
+    # object scale at one. Re-fitting a dropped rig is idempotent.
+    armature.data.transform(Matrix.Scale(factor, 4) @ Matrix.Translation((0, 0, -bottom)))
+    armature.scale = (1, 1, 1)
+    armature.location = floor
+    # Armature.transform updates rest data but can leave the evaluated
+    # pose and viewport bounds at the template's original size.
+    armature.data.update_tag()
+    armature.update_tag(refresh={'DATA'})
+
+
+def fit_armature_to_bbox(context, armature, bbox_min, bbox_max, rig_name):
+    """Stand humans at mesh height. Other rigs use the longest dimension."""
+    if rig_name in _HUMAN_STARTERS:
+        center = (bbox_min + bbox_max) * 0.5
+        center.z = bbox_min.z
+        _size_human(armature, max(bbox_max.z - bbox_min.z, 1e-3), center)
+        return
     mesh_max_dim = max(
         bbox_max.x - bbox_min.x,
         bbox_max.y - bbox_min.y,
@@ -512,6 +551,11 @@ class BF_OT_AddQuickRig(Operator):
     )
     bl_options = {"REGISTER", "UNDO"}
 
+    @classmethod
+    def poll(cls, context):
+        from .builder_access import can_start
+        return can_start(cls, context)
+
     rig_op_id: StringProperty(
         name="Rigify Operator ID",
         description="The bpy.ops id of the metarig operator to invoke. "
@@ -573,7 +617,9 @@ class BF_OT_AddQuickRig(Operator):
         # Snapshot target mesh + bbox before mutation
         target_mesh = context.active_object
         if target_mesh is None or target_mesh.type != "MESH":
-            target_mesh = None
+            # Never bind a mesh implicitly when the previous rig is active.
+            target_mesh = (previous_human_target(context, self.rig_op_id)
+                           if self.fit_to_active_mesh and not self.parent_with_auto_weights else None)
 
         bbox_min, bbox_max = (None, None)
         if target_mesh is not None and self.fit_to_active_mesh:
@@ -614,14 +660,20 @@ class BF_OT_AddQuickRig(Operator):
             self.report({"ERROR"}, "Failed to create armature")
             return {"CANCELLED"}
 
+        armature.show_in_front = rigs_in_front(context)
+
         # Friendly name
         if armature.name.lower().startswith(("metarig", "armature")):
             armature.name = f"{self.rig_label.replace(' ', '')}Armature"
 
         # ── Fit to mesh ─────────────────────────────────────────
-        # Scale by max bbox dimension vs the rig's nominal size.
         if bbox_min is not None and bbox_max is not None:
             fit_armature_to_bbox(context, armature, bbox_min, bbox_max, rig_name)
+            if rig_name in _HUMAN_STARTERS:
+                if hasattr(armature, 'bc_skin_mesh'):
+                    armature.bc_skin_mesh = target_mesh
+        elif rig_name in _HUMAN_STARTERS:
+            _size_human(armature, _HUMAN_HEIGHT, context.scene.cursor.location)
 
         # v3.8.9: apply T-pose / A-pose to the freshly-spawned metarig
         # BEFORE generating the control rig. Doing it here means

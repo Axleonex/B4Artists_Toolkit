@@ -23,6 +23,7 @@ from boneforge.i18n import T
 from bpy_extras import view3d_utils
 from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
+from . import locators, presets
 
 from boneforge.core import addon_prefs
 from boneforge.autorig.constants import (
@@ -32,6 +33,7 @@ from boneforge.autorig.constants import (
     FACE_SYMMETRY_PAIRS,
     FINGER_COUNT_ITEMS,
     FINGER_MARKER_LABELS,
+    FINGER_MARKERS_ALL,
     FINGER_MARKERS_BY_COUNT,
     FINGER_SYMMETRY_PAIRS,
     OPTIONAL_BODY_MARKERS,
@@ -78,41 +80,6 @@ _FINGER_PAIRED_MARKERS = frozenset(
     name for pair in FINGER_SYMMETRY_PAIRS for name in pair
 )
 
-# Midline markers — anything in BODY_MARKERS / FACE_MARKERS that is NOT part of
-# a left/right pair is considered to lie on the body's central YZ plane.
-# When one of these is selected for placement, the axis-lock toolbar defaults
-# to Y + Z on / X off so the marker stays on the midline. The toggles are
-# still freely user-overridable.
-_MIDLINE_BODY_MARKERS = frozenset(BODY_MARKERS) - _BODY_PAIRED_MARKERS
-_MIDLINE_FACE_MARKERS = frozenset(FACE_MARKERS) - _FACE_PAIRED_MARKERS
-
-
-def _apply_default_axis_lock_for_marker(session, marker_name, marker_type):
-    """Default the placement-axis toggles based on the marker being placed.
-
-    Midline markers (pelvis, neck base, head top, nose tip, chin, lips) get
-    X off / Y on / Z on so they snap to the body centerline; everything else
-    gets all three axes on. The user can still toggle freely after this runs
-    — it only sets the starting state for the newly-selected marker.
-    """
-    if marker_type == 'BODY':
-        is_midline = marker_name in _MIDLINE_BODY_MARKERS
-    elif marker_type == 'FACE':
-        is_midline = marker_name in _MIDLINE_FACE_MARKERS
-    else:
-        # Finger markers are all paired (L/R), never midline.
-        is_midline = False
-
-    if is_midline:
-        session.placement_axis_x = False
-        session.placement_axis_y = True
-        session.placement_axis_z = True
-    else:
-        session.placement_axis_x = True
-        session.placement_axis_y = True
-        session.placement_axis_z = True
-
-# Bounding box expansion factor for marker clamping.
 _BOUNDS_EXPANSION = 0.1
 
 # ── Marker visualization colours ────────────────────────────
@@ -218,7 +185,7 @@ def marker_for_type(session, marker_type, marker_name):
 
 
 def apply_axis_lock(session, marker, position, fallback=None):
-    """Hold the axes the user switched off at the marker's reference position.
+    """Hold locked axes at the marker's reference position.
 
     The reference is the marker's current position once it has been placed;
     for an unplaced marker it is *fallback* (the mesh bounds centre). Call
@@ -226,7 +193,7 @@ def apply_axis_lock(session, marker, position, fallback=None):
     axis to wherever the nearest surface point happens to be.
     """
     constrained = Vector(position)
-    if marker is not None and is_position_placed(marker.position):
+    if marker is not None and (marker.confirmed or is_position_placed(marker.position)):
         ref = Vector(marker.position)
     elif fallback is not None:
         ref = Vector(fallback)
@@ -250,36 +217,6 @@ def _mirror_x_around_center(position, center_x):
     mirrored = Vector(position)
     mirrored.x = 2.0 * center_x - mirrored.x
     return mirrored
-
-
-def _mirror_symmetry_pair(marker_name, target_position, symmetry_pairs,
-                          get_fn, center_x=0.0):
-    """Mirror a marker position to its symmetry pair if both are locked.
-
-    Reflects across the mesh's X center (not the global origin).
-
-    Args:
-        marker_name: Name of the marker that was moved.
-        target_position: New position as a Vector.
-        symmetry_pairs: The symmetry pairs tuple (body or face).
-        get_fn: Callable(name) -> marker or None.
-        center_x: X coordinate of the mesh center for mirroring.
-    """
-    for left, right in symmetry_pairs:
-        pair_name = None
-        if marker_name == left:
-            pair_name = right
-        elif marker_name == right:
-            pair_name = left
-
-        if pair_name is None:
-            continue
-
-        pair_marker = get_fn(pair_name)
-        if pair_marker is not None and pair_marker.symmetry_locked:
-            mirrored = _mirror_x_around_center(target_position, center_x)
-            pair_marker.position = tuple(mirrored)
-        return  # Each marker belongs to at most one pair
 
 
 def _check_pairwise_distances(marker_names, marker_positions, threshold):
@@ -566,6 +503,8 @@ def _run_review_validation(session):
         body_positions = []
         for i, name in enumerate(BODY_MARKERS):
             position = Vector(session.body_markers[i].position)
+            if name not in REQUIRED_BODY_MARKERS and not session.body_markers[i].confirmed:
+                continue
             body_names.append(name)
             body_positions.append(position)
 
@@ -644,28 +583,132 @@ def _prepare_staging_collection(context):
 
 # ── Operators ─────────────────────────────────────────────────
 
+_STEP_KIND = {STEP_BODY_MARKERS: 'BODY', STEP_FINGER_MARKERS: 'FINGER',
+              STEP_FACE_MARKERS: 'FACE'}
+
+
+def _guide_names(session):
+    if session.wizard_step == STEP_BODY_MARKERS:
+        return BODY_MARKERS
+    if session.wizard_step == STEP_FACE_MARKERS:
+        return FACE_MARKERS
+    if session.wizard_step == STEP_FINGER_MARKERS:
+        names = FINGER_MARKERS_BY_COUNT.get(session.finger_count, ())
+        return names + tuple(n[:-1] + 'R' for n in names)
+    return ()
+
+
+def _body_fit(context, obj):
+    from .simple_rig import body_proposals
+    try:
+        points = body_proposals(context, obj)
+    except (ValueError, RuntimeError, ArithmeticError) as exc:
+        logger.info("Using proportional placement: %s", exc)
+        points = {}
+    if any(points.get(n, (None, 0))[0] is None for n in BODY_MARKERS):
+        for name, p in _guess_body_markers_from_mesh(obj).items():
+            if points.get(name, (None, 0))[0] is None:
+                points[name] = (p, 0.25)
+    return points
+
+
+def _initial_fit(context, session, obj, kind):
+    if kind == 'BODY':
+        return _body_fit(context, obj)
+    if kind == 'FINGER':
+        recalculate_derived_joints(session, context)
+        result = {}
+        for side in ('LEFT', 'RIGHT'):
+            wrist = Vector(get_body_marker(session, 'WRIST_' + side).position)
+            elbow = Vector(getattr(session, 'derived_elbow_' + side.lower()))
+            hand = _guess_finger_markers_from_mesh(obj, wrist, side == 'LEFT', elbow)
+            result.update(hand)
+        return {n: (v, 0.) for n,v in result.items()}
+    neck = Vector(get_body_marker(session, 'NECK_BASE').position)
+    if not is_position_placed(neck):
+        # Face-only skips body placement. Estimate the neck without writing body markers.
+        neck = _body_fit(context, obj).get('NECK_BASE', (None, 0))[0]
+        if neck is None:
+            return {}
+    toe = get_body_marker(session, 'TOE_LEFT').position
+    ankle = get_body_marker(session, 'ANKLE_LEFT').position
+    front = 1. if toe[1] > ankle[1] + 1e-4 else -1.
+    face = _guess_face_markers_from_mesh(obj, Vector(neck), front)
+    return {n: (v, 0.) for n,v in face.items()}
+
+
+def _enter_step(context, session, step):
+    locators.clear(context)
+    _fit_step(context, session, step)
+    locators.build(context)
+
+
+def _fit_step(context, session, step):
+    """Fit an empty step once. Reopening a step must preserve hand edits and resets."""
+    session.wizard_step = step
+    kind = _STEP_KIND.get(step)
+    names = _guide_names(session)
+    obj = context.scene.objects.get(session.mesh_object_name)
+    if not names or not obj or obj.type != 'MESH':
+        return
+    _ensure_marker_slots(session)
+    markers = {n: marker_for_type(session, kind, n) for n in names}
+    if any(m.confirmed or is_position_placed(m.position) for m in markers.values()):
+        return
+    try:
+        guesses = _initial_fit(context, session, obj, kind)
+    except Exception:
+        # Detection is optional. Keep the manual controls usable on unsupported meshes.
+        logger.exception("Could not detect %s markers", kind)
+        return
+    for name, marker in markers.items():
+        p, confidence = guesses.get(name, (None, 0.))
+        if p is None or not is_position_placed(p):
+            continue
+        # Joint centres are inside the mesh. Never surface-snap or mirror over
+        # an independently detected point on the other side.
+        marker.position = p
+        marker.confidence = confidence
+        marker.confirmed = True
+    if kind == 'BODY':
+        recalculate_derived_joints(session, context)
+
+
 class BF_OT_WizardStart(bpy.types.Operator):
-    """Start the auto-rig wizard."""
+    """Fit editable markers to the selected mesh. Review them before generating a rig"""
 
     bl_idname = "boneforge.autorig_wizard_start"
-    bl_label = "Start Auto-Rig"
-    bl_options = {'REGISTER'}
+    bl_label = "Start Rigging Wizard"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        from .builder_access import can_start
+        return can_start(cls, context)
 
     def execute(self, context):
-        """Initialize a new wizard session at Step 1."""
         session = context.scene.boneforge_autorig_session
+        rig_type, rig_mode = session.rig_type, session.rig_mode
         reset_session(session)
+        session.rig_type, session.rig_mode = rig_type, rig_mode
         _ensure_marker_slots(session)
 
         session.is_active = True
         session.wizard_step = STEP_SELECT_MESH
+        obj = context.active_object
+        if obj and obj.type == 'MESH' and obj.select_get():
+            session.mesh_object_name = obj.name
+            if _validate_mesh(session)[0]:
+                _enter_step(context, session, _next_step_for_rig_type(STEP_RIG_TYPE, rig_type))
+            else:
+                session.mesh_object_name = ""
         session.snapshot_blend_data = "{}"
 
         save_session_backup(context.scene)
         if context.area:
             context.area.tag_redraw()
 
-        self.report({'INFO'}, "Auto-rig wizard started")
+        self.report({'INFO'}, T("Rigging Wizard"))
         return {'FINISHED'}
 
 
@@ -674,7 +717,7 @@ class BF_OT_WizardNext(bpy.types.Operator):
 
     bl_idname = "boneforge.autorig_wizard_next"
     bl_label = "Next Step"
-    bl_options = {'REGISTER'}
+    bl_options = {'REGISTER', 'UNDO'}
 
     @classmethod
     def poll(cls, context):
@@ -738,13 +781,13 @@ class BF_OT_WizardNext(bpy.types.Operator):
                 return {'CANCELLED'}
 
         next_step = _next_step_for_rig_type(step, session.rig_type, finger_count=session.finger_count)
-        session.wizard_step = next_step
+        _enter_step(context, session, next_step)
         save_session_backup(context.scene)
         if context.area:
             context.area.tag_redraw()
 
         label = STEP_LABELS.get(next_step, f"Step {next_step}")
-        self.report({'INFO'}, f"Step {next_step}: {label}")
+        self.report({'INFO'}, label)
         return {'FINISHED'}
 
 
@@ -753,7 +796,7 @@ class BF_OT_WizardBack(bpy.types.Operator):
 
     bl_idname = "boneforge.autorig_wizard_back"
     bl_label = "Previous Step"
-    bl_options = {'REGISTER'}
+    bl_options = {'REGISTER', 'UNDO'}
 
     @classmethod
     def poll(cls, context):
@@ -770,7 +813,9 @@ class BF_OT_WizardBack(bpy.types.Operator):
             session.wizard_step, session.rig_type,
             finger_count=session.finger_count,
         )
+        locators.clear(context)
         session.wizard_step = prev_step
+        locators.build(context)
         save_session_backup(context.scene)
         if context.area:
             context.area.tag_redraw()
@@ -859,6 +904,7 @@ class BF_OT_WizardCancel(bpy.types.Operator):
                 bpy.data.objects.remove(proxy, do_unlink=True)
 
         _cleanup_staging_collection()
+        locators.clear(context)
         reset_session(session)
 
         # Clear JSON backup
@@ -880,7 +926,7 @@ class BF_OT_WizardSelectMesh(bpy.types.Operator):
 
     bl_idname = "boneforge.autorig_select_mesh"
     bl_label = "Select Mesh"
-    bl_options = {'REGISTER'}
+    bl_options = {'REGISTER', 'UNDO'}
 
     mesh_name: StringProperty(
         name="Mesh",
@@ -898,6 +944,7 @@ class BF_OT_WizardSelectMesh(bpy.types.Operator):
         """Set the session's mesh target from the property or active object."""
         session = context.scene.boneforge_autorig_session
 
+        previous = session.mesh_object_name
         if self.mesh_name:
             session.mesh_object_name = self.mesh_name
         elif context.active_object and context.active_object.type == 'MESH':
@@ -910,10 +957,17 @@ class BF_OT_WizardSelectMesh(bpy.types.Operator):
 
         valid, error = _validate_mesh(session)
         if not valid:
-            session.mesh_object_name = ""
+            session.mesh_object_name = previous
             self.report({'WARNING'}, error)
             return {'CANCELLED'}
 
+        if session.mesh_object_name != previous:
+            session.body_markers.clear()
+            session.face_markers.clear()
+            session.finger_markers.clear()
+            session.proxy_mesh_name = ""
+            _ensure_marker_slots(session)
+            recalculate_derived_joints(session, context)
         self.report({'INFO'}, f"Mesh selected: {session.mesh_object_name}")
         if context.area:
             context.area.tag_redraw()
@@ -925,7 +979,7 @@ class BF_OT_WizardSetRigType(bpy.types.Operator):
 
     bl_idname = "boneforge.autorig_set_rig_type"
     bl_label = "Set Rig Type"
-    bl_options = {'REGISTER'}
+    bl_options = {'REGISTER', 'UNDO'}
 
     rig_type: EnumProperty(options={'HIDDEN', 'SKIP_SAVE'},
         name="Rig Type",
@@ -942,6 +996,8 @@ class BF_OT_WizardSetRigType(bpy.types.Operator):
     def execute(self, context):
         """Store the chosen rig type on the session."""
         session = context.scene.boneforge_autorig_session
+        if self.rig_type == 'FACE_ONLY' and session.target_snapshot:
+            presets.apply(session, 'DEFAULT')
         session.rig_type = self.rig_type
         if context.area:
             context.area.tag_redraw()
@@ -983,7 +1039,7 @@ class BF_OT_WizardMoveMarker(bpy.types.Operator):
     )
     respect_axis_lock: BoolProperty(
         name="Respect Axis Lock",
-        description="Hold axes the user switched off at the marker's "
+        description="Hold locked axes at the marker's "
                     "reference position, after the surface snap",
         default=False,
     )
@@ -1022,89 +1078,54 @@ class BF_OT_WizardMoveMarker(bpy.types.Operator):
                 target_position, mesh_obj,
             )
 
-        # Axis lock runs last, so neither the surface snap nor the bounds
-        # clamp can move an axis the user switched off.
-        if self.respect_axis_lock:
-            target_position = apply_axis_lock(
-                session,
-                marker_for_type(session, self.marker_type, self.marker_name),
-                target_position,
-                fallback=_get_mesh_bounds_center(session),
-            )
-
-        # Dispatch to the correct marker type
-        if self.marker_type == 'BODY':
-            self._apply_to_body(session, context, target_position)
-        elif self.marker_type == 'FACE':
-            self._apply_to_face(session, target_position)
-        elif self.marker_type == 'FINGER':
-            self._apply_to_finger(session, context, target_position)
-
+        # Apply locks after snap and bounds, including on the mirrored point.
+        _move_marker(context, session, self.marker_type, self.marker_name,
+                     target_position, self.respect_axis_lock)
+        locators.refresh(context)
         if context.area:
             context.area.tag_redraw()
         return {'FINISHED'}
 
-    def _apply_to_body(self, session, context, target_position):
-        """Write position to body marker and handle symmetry."""
-        marker = get_body_marker(session, self.marker_name)
-        if marker is None:
-            return
 
-        marker.position = tuple(target_position)
+def _mirror_partner(session, kind, name):
+    pairs, enabled = {
+        'BODY': (BODY_SYMMETRY_PAIRS, session.body_symmetry_enabled),
+        'FACE': (FACE_SYMMETRY_PAIRS, session.face_symmetry_enabled),
+        'FINGER': (FINGER_SYMMETRY_PAIRS + (('FINGER_TIP_L', 'FINGER_TIP_R'),),
+                   session.finger_symmetry),
+    }[kind]
+    other = _find_symmetry_pair_name(name, pairs) if enabled else None
+    if other:
+        a = marker_for_type(session, kind, name)
+        b = marker_for_type(session, kind, other)
+        if a and b and a.symmetry_locked and b.symmetry_locked:
+            return other
+    return None
 
-        if marker.symmetry_locked and getattr(session, 'body_symmetry_enabled', True):
-            center_x = _get_mesh_center_x(session)
 
-            def get_fn(name):
-                return get_body_marker(session, name)
-
-            _mirror_symmetry_pair(
-                self.marker_name, target_position,
-                BODY_SYMMETRY_PAIRS, get_fn,
-                center_x=center_x,
-            )
-
+def _move_marker(context, session, kind, name, position, locked=True, *, drag=False):
+    marker = marker_for_type(session, kind, name)
+    if marker is None:
+        return
+    if locked:
+        position = apply_axis_lock(session, marker, position, _get_mesh_bounds_center(session))
+    previous = Vector(marker.position)
+    marker.position = position
+    other = _mirror_partner(session, kind, name)
+    if other:
+        pair = marker_for_type(session, kind, other)
+        if drag and pair.confirmed:
+            # Reflect the displacement so the opposite point keeps its own fitted depth.
+            delta = Vector(position) - previous
+            delta.x *= -1
+            mirrored = Vector(pair.position) + delta
+        else:
+            mirrored = _mirror_x_around_center(position, _get_mesh_center_x(session))
+        if locked:
+            mirrored = apply_axis_lock(session, pair, mirrored, _get_mesh_bounds_center(session))
+        pair.position = mirrored
+    if kind == 'BODY':
         recalculate_derived_joints(session, context)
-
-    def _apply_to_face(self, session, target_position):
-        """Write position to face marker and handle symmetry."""
-        marker = get_face_marker(session, self.marker_name)
-        if marker is None:
-            return
-
-        marker.position = tuple(target_position)
-
-        if marker.symmetry_locked and getattr(session, 'face_symmetry_enabled', True):
-            center_x = _get_mesh_center_x(session)
-
-            def get_fn(name):
-                return get_face_marker(session, name)
-
-            _mirror_symmetry_pair(
-                self.marker_name, target_position,
-                FACE_SYMMETRY_PAIRS, get_fn,
-                center_x=center_x,
-            )
-
-    def _apply_to_finger(self, session, context, target_position):
-        """Write position to finger marker and handle symmetry."""
-        marker = get_finger_marker(session, self.marker_name)
-        if marker is None:
-            return
-
-        marker.position = tuple(target_position)
-
-        if marker.symmetry_locked and session.finger_symmetry:
-            center_x = _get_mesh_center_x(session)
-
-            def get_fn(name):
-                return get_finger_marker(session, name)
-
-            _mirror_symmetry_pair(
-                self.marker_name, target_position,
-                FINGER_SYMMETRY_PAIRS, get_fn,
-                center_x=center_x,
-            )
 
 
 class BF_OT_WizardToggleSymmetry(bpy.types.Operator):
@@ -1194,6 +1215,8 @@ class BF_OT_WizardConfirmMarker(bpy.types.Operator):
             return {'CANCELLED'}
 
         marker.confirmed = True
+        if self.marker_type == 'BODY':
+            recalculate_derived_joints(session, context)
         self.report({'INFO'}, f"Confirmed: {self.marker_name}")
         if context.area:
             context.area.tag_redraw()
@@ -1299,6 +1322,7 @@ class BF_OT_WizardResetMarker(bpy.types.Operator):
         marker.position = (0.0, 0.0, 0.0)
         marker.confirmed = False
         marker.confidence = 0.0
+        locators.refresh(context)
 
         display = self.marker_name.replace('_', ' ').title()
         self.report({'INFO'}, f"Reset {display}")
@@ -1324,6 +1348,8 @@ class BF_OT_WizardGenerate(bpy.types.Operator):
     def execute(self, context):
         """Run body/face generators and merge into the final rig."""
         session = context.scene.boneforge_autorig_session
+        # Scripted callers can jump directly from fitting to review.
+        locators.clear(context)
         session.wizard_step = STEP_GENERATE
 
         window_manager = context.window_manager
@@ -1430,6 +1456,7 @@ class BF_OT_WizardGenerate(bpy.types.Operator):
 
         window_manager.progress_update(95)
 
+        presets.finish(session, bpy.data.objects.get(session.generated_final_armature))
         session.wizard_step = STEP_DONE
         # the rig is the result now: nothing it created may be rolled back
         # later (a failed second generate rolled back this run's objects too)
@@ -1466,8 +1493,48 @@ def _build_circle_verts(center, radius, segments=16):
     return verts
 
 
+def _selected_point(context):
+    return locators.active_name(context)
+
+
+def _axis_projection(region, view, centre, axis):
+    """Projected direction for label clearance around native arrows."""
+    matrix = view.perspective_matrix
+    clip = matrix @ centre.to_4d()
+    if clip.w <= 1e-8:
+        return Vector((0., 0.))
+    direction = matrix.col[axis]
+    depth = direction.w / clip.w
+    slope = (direction.xy - clip.xy * depth) / clip.w
+    return Vector((slope.x * region.width / 2, slope.y * region.height / 2))
+
+
+def _joint_label(name):
+    """Use the character's side for both long and abbreviated marker IDs."""
+    part, _, side = name.rpartition('_')
+    if side not in {'L', 'R', 'LEFT', 'RIGHT'}:
+        return T(name.replace('_', ' ').title())
+    joint = T(FINGER_MARKER_LABELS.get(part, part.replace('_', ' ').title()))
+    pattern = 'Left {joint}' if side in {'L', 'LEFT'} else 'Right {joint}'
+    return T(pattern).format(joint=joint)
+
+
+class BF_OT_WizardSelectPoint(bpy.types.Operator):
+    """Select a fitted point by name when several points overlap"""
+    bl_idname = "boneforge.autorig_select_point"
+    bl_label = "Select Marker"
+    marker_name: StringProperty(options={'HIDDEN', 'SKIP_SAVE'})
+
+    def execute(self, context):
+        locators.refresh(context)
+        context.view_layer.update()
+        if not locators.select(context, self.marker_name):
+            return {'CANCELLED'}
+        return {'FINISHED'}
+
+
 def _draw_markers_3d():
-    """POST_VIEW callback — draw coloured dots at each placed marker."""
+    """Draw review and click-placement dots. Native objects handle editing."""
     try:
         context = bpy.context
         scene = context.scene
@@ -1486,62 +1553,27 @@ def _draw_markers_3d():
     if mesh_obj is None:
         return
 
+    if session.wizard_step != STEP_REVIEW and not _active_placement_marker:
+        return
     diagonal = _compute_mesh_max_dimension(mesh_obj)
     radius = diagonal * _MARKER_DRAW_RADIUS
 
     shader = gpu.shader.from_builtin('UNIFORM_COLOR')
 
-    # Collect named markers to draw based on current step / rig type.
-    named_draw_list = []  # list of (name, marker, pairs, get_fn)
-    if session.rig_type in ('BODY_AND_FACE', 'BODY_ONLY'):
-        _ensure_marker_slots(session)
-
-        def get_body(n):
-            return get_body_marker(session, n)
-
-        for i, name in enumerate(BODY_MARKERS):
-            named_draw_list.append(
-                (name, session.body_markers[i],
-                 BODY_SYMMETRY_PAIRS, get_body))
-    if session.rig_type in ('BODY_AND_FACE', 'FACE_ONLY'):
-        _ensure_marker_slots(session)
-
-        def get_face(n):
-            return get_face_marker(session, n)
-
-        for i, name in enumerate(FACE_MARKERS):
-            named_draw_list.append(
-                (name, session.face_markers[i],
-                 FACE_SYMMETRY_PAIRS, get_face))
-
-    # Draw finger markers
-    if session.wizard_step in (STEP_FINGER_MARKERS, STEP_REVIEW):
-        _ensure_marker_slots(session)
-        finger_marker_names = FINGER_MARKERS_BY_COUNT.get(session.finger_count, ())
-        finger_radius = radius * 0.6  # 60% of body marker size
-
-        def get_finger(n):
-            return get_finger_marker(session, n)
-
-        for name in finger_marker_names:
-            marker = get_finger_marker(session, name)
-            if marker is None:
-                continue
-            named_draw_list.append(
-                (name, marker, FINGER_SYMMETRY_PAIRS, get_finger))
-        # Also draw right-hand finger markers
-        for name in finger_marker_names:
-            right_name = name.replace('_L', '_R')
-            marker = get_finger_marker(session, right_name)
-            if marker is None:
-                continue
-            named_draw_list.append(
-                (right_name, marker, FINGER_SYMMETRY_PAIRS, get_finger))
+    named_draw_list = []
+    if session.wizard_step == STEP_REVIEW:
+        if session.rig_type != 'FACE_ONLY':
+            named_draw_list.extend(get_body_marker(session, n) for n in BODY_MARKERS)
+            for n in FINGER_MARKERS_BY_COUNT.get(session.finger_count, ()):
+                named_draw_list.extend(get_finger_marker(session, n[:-1]+side) for side in 'LR')
+        if session.rig_type != 'BODY_ONLY':
+            named_draw_list.extend(get_face_marker(session, n) for n in FACE_MARKERS)
 
     gpu.state.blend_set('ALPHA')
-    gpu.state.depth_test_set('LESS_EQUAL')
-
-    for name, marker, pairs, get_fn in named_draw_list:
+    gpu.state.depth_test_set('NONE')
+    for marker in named_draw_list:
+        if marker is None:
+            continue
         pos = Vector(marker.position)
         if not is_position_placed(pos):
             continue
@@ -1562,38 +1594,7 @@ def _draw_markers_3d():
         shader.uniform_float("color", color)
         batch.draw(shader)
 
-    # ── Draw symmetry connection lines between paired markers ─
-    sym_line_color = (0.6, 0.85, 1.0, 0.4)
-    drawn_pairs = set()
-    for name, marker, pairs, get_fn in named_draw_list:
-        if not marker.symmetry_locked:
-            continue
-        pair_name = _find_symmetry_pair_name(name, pairs)
-        if pair_name is None:
-            continue
-        pair_key = tuple(sorted((name, pair_name)))
-        if pair_key in drawn_pairs:
-            continue
-        drawn_pairs.add(pair_key)
-
-        pair_marker = get_fn(pair_name)
-        if pair_marker is None or not pair_marker.symmetry_locked:
-            continue
-        pos_a = Vector(marker.position)
-        pos_b = Vector(pair_marker.position)
-        if not is_position_placed(pos_a) or not is_position_placed(pos_b):
-            continue
-
-        line_batch = batch_for_shader(
-            shader, 'LINES', {"pos": [tuple(pos_a), tuple(pos_b)]},
-        )
-        shader.bind()
-        shader.uniform_float("color", sym_line_color)
-        gpu.state.line_width_set(1.5)
-        line_batch.draw(shader)
-        gpu.state.line_width_set(1.0)
-
-    # ── Draw live preview dot if placement modal is active ────
+    # Draw the active manual placement preview.
     if _preview_position is not None:
         preview_verts = _build_circle_verts(_preview_position, radius * 1.3)
         n = len(preview_verts)
@@ -1628,8 +1629,63 @@ def _draw_markers_3d():
     gpu.state.depth_test_set('NONE')
 
 
+def _draw_selected_label(context, session, region, view):
+    name = _selected_point(context)
+    if not name or not context.space_data.show_gizmo or name not in _guide_names(session):
+        return
+    kind = _STEP_KIND[session.wizard_step]
+    marker = marker_for_type(session, kind, name)
+    if not marker or not (marker.confirmed or is_position_placed(marker.position)):
+        return
+    centre = Vector(marker.position)
+    project = view3d_utils.location_3d_to_region_2d
+    point = project(region, view, centre)
+    if point is None or not (0 <= point.x <= region.width and 0 <= point.y <= region.height):
+        return
+    text = _joint_label(name)
+    scale = context.preferences.system.ui_scale
+    blf.size(0, round(14 * scale))
+    width = blf.dimensions(0, text)[0] + 16 * scale
+    height = 24 * scale
+    # Prefer the open corner next to the joint. Keep the badge clear of
+    # adjacent landmarks, especially heels, toes and fingertips.
+    obstacles = []
+    for key in _guide_names(session):
+        other = marker_for_type(session, kind, key)
+        if other and key != name and (other.confirmed or is_position_placed(other.position)):
+            pos = project(region, view, Vector(other.position))
+            if pos is not None:
+                obstacles.append(pos)
+    for i in range(3):
+        direction = _axis_projection(region, view, centre, i).normalized()
+        obstacles.extend(point + direction * (r * scale) for r in (30, 48, 64))
+    best = None
+    for distance in (36, 68):
+        for sx, sy in ((-1, 1), (-1, -1), (1, 1), (1, -1)):
+            x = point.x + sx * distance * scale - (width if sx < 0 else 0)
+            y = point.y + sy * distance * scale - (height if sy < 0 else 0)
+            margin = 10 * scale
+            outside = x < 0 or y < 0 or x + width > region.width or y + height > region.height
+            score = 100 * outside + sum(x-margin < p.x < x+width+margin and
+                                        y-margin < p.y < y+height+margin for p in obstacles)
+            if best is None or score < best[0]:
+                best = (score, x, y)
+    _, x, y = best
+    x = round(max(0, min(x, region.width - width)))
+    y = round(max(0, min(y, region.height - height)))
+    shader = gpu.shader.from_builtin('UNIFORM_COLOR')
+    rect = [(x, y), (x + width, y), (x + width, y + height), (x, y + height)]
+    batch = batch_for_shader(shader, 'TRIS', {'pos': rect}, indices=((0, 1, 2), (0, 2, 3)))
+    shader.bind()
+    shader.uniform_float('color', (.025, .025, .03, 1.))
+    batch.draw(shader)
+    blf.position(0, x + 8 * scale, y + 7 * scale, 0)
+    blf.color(0, 1., .91, .62, 1.)
+    blf.draw(0, text)
+
+
 def _draw_markers_2d():
-    """POST_PIXEL callback — draw text labels next to each marker."""
+    """Keep the selected point labeled between drags, including during orbit."""
     try:
         context = bpy.context
         scene = context.scene
@@ -1649,48 +1705,12 @@ def _draw_markers_2d():
     if region is None or region_data is None:
         return
 
-    label_pairs = []
-    if session.rig_type in ('BODY_AND_FACE', 'BODY_ONLY'):
-        _ensure_marker_slots(session)
-        for i, name in enumerate(BODY_MARKERS):
-            label_pairs.append((name, session.body_markers[i]))
-    if session.rig_type in ('BODY_AND_FACE', 'FACE_ONLY'):
-        _ensure_marker_slots(session)
-        for i, name in enumerate(FACE_MARKERS):
-            label_pairs.append((name, session.face_markers[i]))
-
-    if session.wizard_step in (STEP_FINGER_MARKERS, STEP_REVIEW):
-        _ensure_marker_slots(session)
-        finger_marker_names = FINGER_MARKERS_BY_COUNT.get(session.finger_count, ())
-        for name in finger_marker_names:
-            marker = get_finger_marker(session, name)
-            if marker is not None:
-                label_pairs.append((name, marker))
-            right_name = name.replace('_L', '_R')
-            right_marker = get_finger_marker(session, right_name)
-            if right_marker is not None:
-                label_pairs.append((right_name, right_marker))
-
+    if not _active_placement_marker:
+        locators.draw(context, session)
+        _draw_selected_label(context, session, region, region_data)
+        return
     font_id = 0
     blf.size(font_id, _LABEL_FONT_SIZE)
-
-    for name, marker in label_pairs:
-        pos = Vector(marker.position)
-        if not is_position_placed(pos):
-            continue
-
-        screen_co = view3d_utils.location_3d_to_region_2d(
-            region, region_data, pos,
-        )
-        if screen_co is None:
-            continue
-
-        color = _get_marker_color(marker)
-        blf.position(font_id, screen_co.x + 12, screen_co.y - 4, 0)
-        blf.color(font_id, color[0], color[1], color[2], 1.0)
-        blf.draw(font_id, name.replace('_', ' ').title())
-
-    # ── Draw live preview label ──────────────────────────────
     if _preview_position is not None and _preview_marker_name:
         screen_co = view3d_utils.location_3d_to_region_2d(
             region, region_data, _preview_position,
@@ -1792,13 +1812,6 @@ class BF_OT_WizardPlaceMarker(bpy.types.Operator):
         self._invoke_region = viewport_region
         self._invoke_area = viewport_area
 
-        # Default the axis-lock toolbar based on the selected marker's
-        # midline/paired status. User can still toggle any axis afterward.
-        _apply_default_axis_lock_for_marker(
-            session, self.marker_name, self.marker_type,
-        )
-
-        # Initialise live preview state.
         _preview_position = None
         _preview_marker_name = self._display_name
         _active_placement_marker = self.marker_name
@@ -1889,10 +1902,11 @@ class BF_OT_WizardPlaceMarker(bpy.types.Operator):
                 bpy.ops.boneforge.autorig_move_marker(
                     marker_name=self.marker_name,
                     marker_type=self.marker_type,
-                    position=tuple(hit_position),
+                    position=tuple(hit_position), snap=False,
                     respect_axis_lock=True,
                 )
 
+                locators.select(context, self.marker_name)
                 # Auto-confirm the marker after placement.
                 bpy.ops.boneforge.autorig_confirm_marker(
                     marker_name=self.marker_name,
@@ -1954,7 +1968,7 @@ class BF_OT_WizardPlaceMarker(bpy.types.Operator):
         return Vector(location)
 
     def _apply_axis_constraints(self, context, position):
-        """Lock axes the user disabled, keeping the marker's prior value."""
+        """Keep locked coordinates at their previous values."""
         session = context.scene.boneforge_autorig_session
         marker = marker_for_type(session, self.marker_type, self.marker_name)
         return apply_axis_lock(
@@ -1970,27 +1984,7 @@ class BF_OT_WizardPlaceMarker(bpy.types.Operator):
         should be shown.
         """
         session = context.scene.boneforge_autorig_session
-        if self.marker_type == 'BODY':
-            pairs = BODY_SYMMETRY_PAIRS
-
-            def get_fn(n):
-                return get_body_marker(session, n)
-        else:
-            pairs = FACE_SYMMETRY_PAIRS
-
-            def get_fn(n):
-                return get_face_marker(session, n)
-
-        pair_name = _find_symmetry_pair_name(self.marker_name, pairs)
-        if pair_name is None:
-            return None
-
-        source_marker = get_fn(self.marker_name)
-        pair_marker = get_fn(pair_name)
-        if (source_marker is not None and source_marker.symmetry_locked
-                and pair_marker is not None and pair_marker.symmetry_locked):
-            return pair_name
-        return None
+        return _mirror_partner(session, self.marker_type, self.marker_name)
 
     def _cleanup(self, context):
         """Restore cursor, header text, and clear live preview."""
@@ -2023,6 +2017,31 @@ class BF_OT_WizardPlaceMarker(bpy.types.Operator):
 
 # ── Panel ─────────────────────────────────────────────────────
 
+def _short_row(layout):
+    # Single-character switches fit side by side even on a narrow shelf.
+    from .compact_layout import CompactLayout
+    return (layout._layout if isinstance(layout, CompactLayout) else layout).row(align=True)
+
+
+def _draw_rig_mode(layout, session):
+    """One selection shared by the selected-mesh and choose-mesh paths."""
+    body = session.rig_type != 'FACE_ONLY'
+    layout.label(text=T("Arms & legs" if body else "Body rigs only"))
+    row = layout.row(align=True)
+    row.enabled = body
+    for value, label in (('IK_ONLY', 'IK'), ('FK_ONLY', 'FK'), ('IK_FK', 'IK + FK')):
+        row.prop_enum(session, "rig_mode", value, text=label)
+
+
+def draw_axis_locks(layout, session):
+    row = _short_row(layout)
+    row.label(text=T("Lock"))
+    for axis in "xyz":
+        prop = "marker_lock_" + axis
+        row.prop(session, prop, text=axis.upper(), toggle=True,
+                 icon='LOCKED' if getattr(session, prop) else 'UNLOCKED')
+
+
 class BF_PT_WizardPanel(bpy.types.Panel):
     """Auto-rig wizard panel in the 3D viewport sidebar.
 
@@ -2042,7 +2061,7 @@ class BF_PT_WizardPanel(bpy.types.Panel):
     bl_order = -100
 
     def draw_header(self, context):
-        self.layout.label(text=T("Auto-Rig Wizard"))
+        self.layout.label(text=T("Rigging Wizard"))
 
     def draw(self, context):
         """Draw the wizard panel, dispatching to the active step."""
@@ -2063,8 +2082,13 @@ class BF_PT_WizardPanel(bpy.types.Panel):
 
         # Inactive state — show start button
         if not session.is_active:
+            layout.prop(session, "rig_type", text="")
+            _draw_rig_mode(layout, session)
+            obj = context.active_object
+            selected = obj and obj.type == 'MESH' and obj.select_get() and obj.data.polygons
             layout.operator("boneforge.autorig_wizard_start",
-                            text=T("Start Auto-Rig"), icon='OUTLINER_OB_ARMATURE')
+                            text=T("Fit Markers" if selected else "Choose Mesh"),
+                            icon='OUTLINER_OB_ARMATURE')
             return
 
         # Step indicator header with dynamic step count
@@ -2074,9 +2098,10 @@ class BF_PT_WizardPanel(bpy.types.Panel):
             step, session.rig_type, finger_count=session.finger_count,
         )
         header = layout.box()
-        header.label(
-            text=f"Step {visible_step}/{total_steps}: {label}",
-        )
+        if step in (STEP_SELECT_MESH, STEP_RIG_TYPE):
+            header.label(text=T(label))
+        else:
+            header.label(text=f"{visible_step-2}/{total_steps-2}  {T(label)}")
 
         if step < STEP_DONE:    # Done has its own Close Wizard button
             navigation_row = header.row(align=True)
@@ -2093,9 +2118,9 @@ class BF_PT_WizardPanel(bpy.types.Panel):
         step_draw_methods = {
             STEP_SELECT_MESH:    WP._draw_step_mesh,
             STEP_RIG_TYPE:       WP._draw_step_rig_type,
-            STEP_BODY_MARKERS:   WP._draw_step_body_markers,
-            STEP_FINGER_MARKERS: WP._draw_step_finger_markers,
-            STEP_FACE_MARKERS:   WP._draw_step_face_markers,
+            STEP_BODY_MARKERS:   WP._draw_marker_step,
+            STEP_FINGER_MARKERS: WP._draw_marker_step,
+            STEP_FACE_MARKERS:   WP._draw_marker_step,
             STEP_REVIEW:         WP._draw_step_review,
             STEP_GENERATE:       WP._draw_step_generating,
             STEP_DONE:           WP._draw_step_done,
@@ -2104,9 +2129,8 @@ class BF_PT_WizardPanel(bpy.types.Panel):
         if draw_method is not None:
             draw_method(self, layout, context, session)
 
-        # Next button — hidden on Review (use Generate Rig), Generate,
-        # and Done steps.
-        if step < STEP_DONE and step not in (STEP_GENERATE, STEP_REVIEW):
+        # Marker steps keep Next above the optional details.
+        if step in (STEP_SELECT_MESH, STEP_RIG_TYPE):
             layout.separator()
             layout.operator("boneforge.autorig_wizard_next",
                             text=T("Next"), icon='FORWARD')
@@ -2143,32 +2167,61 @@ class BF_PT_WizardPanel(bpy.types.Panel):
                               text=item_label, icon=icon)
             op.rig_type = item_id
 
-        # ── Rig generation options ────────────────────────────
-        layout.separator()
-        options_box = layout.box()
-        options_box.label(text=T("Generation Options:"))
+        _draw_rig_mode(layout, session)
+        from boneforge.core.helpers import draw_helper
+        draw_helper(layout, context, T("Fine-tune controls and skinning in Review."))
 
-        # IK/FK mode
-        options_box.prop(session, "rig_mode", text=T("Kinematics"))
-
-        # Controller generation
-        options_box.prop(session, "generate_controllers",
-                         text=T("Generate Control Shapes"))
-
-    def _draw_placement_toolbar(self, layout, session):
-        """Draw the shared placement toolbar: viewport helpers + axis constraint."""
-        # v3.0.17: Simplified viewport display panel — quick access to the
-        # rigging-relevant viewport toggles without hunting through N-panel tabs.
+    def _draw_marker_step(self, layout, context, session):
+        from boneforge.core.helpers import draw_wrapped, options_fold
+        step = session.wizard_step
+        kind = _STEP_KIND[step]
+        if kind == 'FINGER':
+            layout.label(text=T("Fingers per hand"))
+            row = _short_row(layout)
+            for count, label, desc in FINGER_COUNT_ITEMS:
+                op = row.operator("boneforge.autorig_set_finger_count",
+                                  text=str(count), depress=session.finger_count == count)
+                op.finger_count = count
+                if session.finger_count == count:
+                    layout.label(text=T(label))
+        names = _guide_names(session)
+        missing = []
+        if names:
+            markers = [(n, marker_for_type(session, kind, n)) for n in names]
+            missing = [n for n, m in markers if not m.confirmed and n not in OPTIONAL_BODY_MARKERS]
+            if context.space_data and context.space_data.type == 'VIEW_3D' and not context.space_data.show_gizmo:
+                layout.prop(context.space_data, "show_gizmo", text=T("Show Gizmos"))
+            if any(is_position_placed(m.position) for n, m in markers):
+                draw_wrapped(layout, context, T("Click a point to see its name. Drag an arrow for one axis or a square for two."))
+            if missing:
+                draw_wrapped(layout, context, T("Check missing points in Marker Details."), icon='INFO')
+            mirror = {'BODY': 'body_symmetry_enabled', 'FINGER': 'finger_symmetry',
+                      'FACE': 'face_symmetry_enabled'}[kind]
+            layout.prop(session, mirror, text=T("Mirror Edits"))
+            draw_axis_locks(layout, session)
+        target = _next_step_for_rig_type(step, session.rig_type, session.finger_count)
+        label = {STEP_FACE_MARKERS: "Next: Face", STEP_FINGER_MARKERS: "Next: Hands",
+                 STEP_REVIEW: "Review Rig"}[target]
+        layout.operator("boneforge.autorig_wizard_next", text=T(label), icon='FORWARD')
+        if not names:
+            return
+        panel = options_fold(layout, "bc_markers_" + kind, "Marker Details",
+                             default_closed=not missing)
+        if panel is not None:
+            if kind == 'BODY':
+                panel.operator("boneforge.autorig_guess_body_markers",
+                               text=T("Guess Markers from Mesh"), icon='SHADERFX').mode = 'CORE'
+                BF_PT_WizardPanel._draw_smart_detection(self, panel, session)
+            elif kind == 'FINGER':
+                if not session.finger_symmetry:
+                    panel.prop(session, "finger_active_hand", text=T("Active Hand"))
+                panel.operator("boneforge.autorig_guess_finger_markers",
+                               text=T("Guess Finger Markers"), icon='SHADERFX')
+            else:
+                panel.operator("boneforge.autorig_guess_face_markers",
+                               text=T("Guess Face Markers"), icon='SHADERFX')
+            BF_PT_WizardPanel._draw_marker_list(self, panel, session, markers, kind)
         BF_PT_WizardPanel._draw_viewport_tools(self, layout, session)
-
-        # Axis constraint toggles
-        axis_box = layout.box()
-        axis_row = axis_box.row(align=True)
-        axis_row.label(text=T("Axis Lock:"))
-        axis_row.prop(session, "placement_axis_x", toggle=True)
-        axis_row.prop(session, "placement_axis_y", toggle=True)
-        axis_row.prop(session, "placement_axis_z", toggle=True)
-        layout.separator()
 
     def _draw_viewport_tools(self, layout, session):
         """Draw a collapsible simplified viewport-display panel.
@@ -2241,44 +2294,6 @@ class BF_PT_WizardPanel(bpy.types.Panel):
                        icon='INFO')
         layout.separator()
 
-    def _draw_step_body_markers(self, layout, context, session):
-        """Draw Step 3: body marker placement."""
-        _ensure_marker_slots(session)
-        layout.label(text=T("Place body markers on the mesh:"))
-
-        # v3.0.14: geometric guess — analyses mesh extremes, symmetry,
-        # and cross-sections to place the 7 core body markers
-        # automatically.  Works best on humanoid T-pose meshes.
-        # v3.0.22: precision markers now have their own button in the
-        # Optional section below; this button only places the required
-        # core 7.
-        guess_row = layout.row()
-        op = guess_row.operator(
-            "boneforge.autorig_guess_body_markers",
-            text=T("Guess Markers from Mesh"),
-            icon='SHADERFX',
-        )
-        op.mode = 'CORE'
-        layout.separator()
-        BF_PT_WizardPanel._draw_smart_detection(self, layout, session)
-        layout.separator()
-
-        # Mirror toggle — lets user disable auto-mirroring for asymmetric rigs
-        mirror_row = layout.row(align=True)
-        mirror_icon = 'MOD_MIRROR' if session.body_symmetry_enabled else 'UNLINKED'
-        mirror_row.prop(session, "body_symmetry_enabled", text=T("Mirror Symmetry"),
-                        toggle=True, icon=mirror_icon)
-        layout.separator()
-
-        BF_PT_WizardPanel._draw_placement_toolbar(self, layout, session)
-
-        BF_PT_WizardPanel._draw_marker_list(
-            self, layout, session,
-            BODY_MARKERS, session.body_markers,
-            BODY_SYMMETRY_PAIRS, _BODY_PAIRED_MARKERS,
-            marker_type='BODY',
-        )
-
     def _draw_smart_detection(self, layout, session):
         """Draw smart body-marker detection controls and confidence summary."""
         box = layout.box()
@@ -2319,279 +2334,39 @@ class BF_PT_WizardPanel(bpy.types.Panel):
         else:
             summary.label(text=T("No detection results yet"), icon='INFO')
 
-    def _draw_step_finger_markers(self, layout, context, session):
-        """Draw Step: finger marker placement."""
-        _ensure_marker_slots(session)
-
-        # Finger count selector — vertical with descriptive labels so
-        # users know what each option means without having to guess.
-        # v3.0.23: labels restored to "No Fingers / Sock Puppet /
-        # Mitten / Mitten + Index / Full Hand" wording.
-        layout.label(text=T("Finger Detail:"))
-        count_col = layout.column(align=True)
-        for count_val, count_label, count_desc in FINGER_COUNT_ITEMS:
-            is_selected = session.finger_count == count_val
-            icon = 'RADIOBUT_ON' if is_selected else 'RADIOBUT_OFF'
-            # Prefix numeric count to the descriptive label.
-            btn_text = f"{count_val} — {count_label}"
-            op = count_col.operator(
-                "boneforge.autorig_set_finger_count",
-                text=btn_text, icon=icon,
-            )
-            op.finger_count = count_val
-
-        if session.finger_count == 0:
-            box = layout.box()
-            box.label(text=T("No finger bones will be generated."),
-                      icon='INFO')
-            box.label(text=T("Wrist will be a terminal bone."))
-            box.label(text=T("Click Next to continue."))
-            return
-
-        layout.separator()
-
-        # Symmetry toggle
-        sym_row = layout.row()
-        sym_row.prop(session, "finger_symmetry",
-                     text=T("Mirror left hand to right"),
-                     icon='MOD_MIRROR')
-
-        if not session.finger_symmetry:
-            layout.prop(session, "finger_active_hand", text=T("Active Hand"))
-
-        layout.separator()
-
-        # v3.0.18: approximate finger guess from wrist + hand extremes
-        layout.separator()
-        guess_row = layout.row()
-        guess_row.operator(
-            "boneforge.autorig_guess_finger_markers",
-            text=T("Guess Finger Markers"),
-            icon='SHADERFX',
-        )
-        layout.separator()
-
-        # Instruction text
-        marker_names = FINGER_MARKERS_BY_COUNT.get(session.finger_count, ())
-        layout.label(text=f"Place {len(marker_names)} markers per hand:")
-
-        # Marker checklist — left hand
-        box = layout.box()
-        box.label(text=T("Left Hand:"))
-        for name in marker_names:
-            marker = get_finger_marker(session, name)
-            if marker is None:
-                continue
-            icon = _get_marker_status_icon(marker)
-            base_name = name.replace('FINGER_', '').replace('_L', '')
-            display = FINGER_MARKER_LABELS.get(
-                'FINGER_' + base_name, base_name.replace('_', ' ').title(),
-            )
-            row = box.row(align=True)
-            row.label(text=display, icon=icon)
-
-            marker_position = Vector(marker.position)
-            if is_position_placed(marker_position):
-                row.label(text=f"({marker_position.x:.2f}, {marker_position.y:.2f}, {marker_position.z:.2f})")
-
-            if not marker.confirmed:
-                op = row.operator("boneforge.autorig_place_marker",
-                                  text="", icon='EYEDROPPER')
-                op.marker_name = name
-                op.marker_type = 'FINGER'
-
-            if not marker.confirmed and is_position_placed(marker_position):
-                op = row.operator("boneforge.autorig_confirm_marker",
-                                  text="", icon='CHECKMARK')
-                op.marker_name = name
-                op.marker_type = 'FINGER'
-
-            if is_position_placed(marker_position) or marker.confirmed:
-                op = row.operator("boneforge.autorig_reset_marker",
-                                  text="", icon='LOOP_BACK')
-                op.marker_name = name
-                op.marker_type = 'FINGER'
-
-        # Right hand section
-        if session.finger_symmetry:
-            layout.separator()
-            mirror_box = layout.box()
-            mirror_box.label(text=T("Right Hand (mirrored):"))
-            for name in marker_names:
-                right_name = name.replace('_L', '_R')
-                marker = get_finger_marker(session, right_name)
-                if marker is None:
-                    continue
-                base_name = name.replace('FINGER_', '').replace('_L', '')
-                display = FINGER_MARKER_LABELS.get(
-                    'FINGER_' + base_name, base_name.replace('_', ' ').title(),
-                )
-                row = mirror_box.row(align=True)
-                is_placed = is_position_placed(Vector(marker.position))
-                icon = 'CHECKMARK' if is_placed else 'DOT'
-                row.label(text=display, icon=icon)
-        else:
-            # Independent right hand placement
-            layout.separator()
-            right_box = layout.box()
-            right_box.label(text=T("Right Hand:"))
-            for name in marker_names:
-                right_name = name.replace('_L', '_R')
-                marker = get_finger_marker(session, right_name)
-                if marker is None:
-                    continue
-                icon = _get_marker_status_icon(marker)
-                base_name = name.replace('FINGER_', '').replace('_L', '')
-                display = FINGER_MARKER_LABELS.get(
-                    'FINGER_' + base_name, base_name.replace('_', ' ').title(),
-                )
-                row = right_box.row(align=True)
-                row.label(text=display, icon=icon)
-
-                if not marker.confirmed:
-                    op = row.operator("boneforge.autorig_place_marker",
-                                      text="", icon='EYEDROPPER')
-                    op.marker_name = right_name
-                    op.marker_type = 'FINGER'
-
-        # Bulk confirm
-        layout.separator()
-        layout.operator("boneforge.autorig_confirm_all_green",
-                        text=T("Confirm All Placed"), icon='CHECKBOX_HLT')
-
-    def _draw_step_face_markers(self, layout, context, session):
-        """Draw Step 4: facial marker placement."""
-        _ensure_marker_slots(session)
-        layout.label(text=T("Place facial markers:"))
-
-        # v3.0.18: proportion-based face guess
-        guess_row = layout.row()
-        guess_row.operator(
-            "boneforge.autorig_guess_face_markers",
-            text=T("Guess Face Markers"),
-            icon='SHADERFX',
-        )
-        layout.separator()
-
-        # Mirror toggle for face markers
-        mirror_row = layout.row(align=True)
-        mirror_icon = 'MOD_MIRROR' if session.face_symmetry_enabled else 'UNLINKED'
-        mirror_row.prop(session, "face_symmetry_enabled", text=T("Mirror Symmetry"),
-                        toggle=True, icon=mirror_icon)
-        layout.separator()
-
-        BF_PT_WizardPanel._draw_placement_toolbar(self, layout, session)
-
-        BF_PT_WizardPanel._draw_marker_list(
-            self, layout, session,
-            FACE_MARKERS, session.face_markers,
-            FACE_SYMMETRY_PAIRS, _FACE_PAIRED_MARKERS,
-            marker_type='FACE',
-        )
-
-    def _draw_marker_list(self, layout, session,
-                          marker_names, marker_collection,
-                          symmetry_pairs, paired_set,
-                          marker_type):
-        """Draw a list of markers with status icons, symmetry toggles, and confirm buttons.
-
-        Shared between body and face marker steps to eliminate duplication.
-        For body markers, optional precision markers (shoulder, elbow, knee)
-        are shown in a separate section with an "Optional" header.
-
-        Args:
-            layout: Blender UI layout.
-            session: Active wizard session.
-            marker_names: Tuple of marker name strings.
-            marker_collection: The marker PropertyGroup collection.
-            symmetry_pairs: Tuple of (left, right) pairs.
-            paired_set: Frozenset of all names that belong to a pair.
-            marker_type: ``'BODY'`` or ``'FACE'``.
-        """
-        use_box = (marker_type == 'BODY')
-        optional_set = frozenset(OPTIONAL_BODY_MARKERS) if marker_type == 'BODY' else frozenset()
-        shown_optional_header = False
-
-        for i, name in enumerate(marker_names):
-            marker = marker_collection[i]
-            icon = _get_marker_status_icon(marker)
-
-            # Show a separator + header before the first optional marker
-            if name in optional_set and not shown_optional_header:
-                layout.separator()
-                row = layout.row()
-                row.label(text=T("Precision Markers (Optional)"))
-                # v3.0.22: dedicated precision-guess button next to the
-                # header so users can skip or accept the precision pass
-                # independently of the core marker guess.
-                guess_op = row.operator(
-                    "boneforge.autorig_guess_body_markers",
-                    text=T("Guess Precision"),
-                    icon='SHADERFX',
-                )
-                guess_op.mode = 'PRECISION'
-                shown_optional_header = True
-
-            container = layout.box() if use_box else layout
-            row = container.row(align=True)
-            display_name = name.replace('_', ' ').title()
-            if name in optional_set:
-                display_name = f"{display_name}"
-            row.label(text=display_name, icon=icon)
-
-            # Position display
-            marker_position = Vector(marker.position)
-            if is_position_placed(marker_position):
-                row.label(
-                    text=(
-                        f"({marker_position.x:.2f}, "
-                        f"{marker_position.y:.2f}, "
-                        f"{marker_position.z:.2f})"
-                    ),
-                )
-
-            if marker_type == 'BODY':
-                category = confidence_category(
-                    float(getattr(marker, "confidence", 0.0) or 0.0)
-                )
-                row.label(text=category, icon=_confidence_icon(category))
-
-            # Symmetry toggle (only for paired markers)
-            if name in paired_set:
-                sym_icon = (
-                    'MOD_MIRROR' if marker.symmetry_locked
-                    else 'MOD_MESHDEFORM'
-                )
-                op = row.operator("boneforge.autorig_toggle_symmetry",
-                                  text="", icon=sym_icon)
-                op.marker_name = name
-                op.marker_type = marker_type
-
-            # Place button — invokes the click-to-place modal
-            if not marker.confirmed:
-                op = row.operator("boneforge.autorig_place_marker",
-                                  text="", icon='EYEDROPPER')
-                op.marker_name = name
-                op.marker_type = marker_type
-
-            # Confirm button
-            if not marker.confirmed and is_position_placed(marker_position):
-                op = row.operator("boneforge.autorig_confirm_marker",
-                                  text="", icon='CHECKMARK')
-                op.marker_name = name
-                op.marker_type = marker_type
-
-            # Per-marker reset button (show if placed or confirmed)
-            if is_position_placed(marker_position) or marker.confirmed:
-                op = row.operator("boneforge.autorig_reset_marker",
-                                  text="", icon='LOOP_BACK')
-                op.marker_name = name
-                op.marker_type = marker_type
-
-        # Bulk confirm
-        layout.separator()
-        layout.operator("boneforge.autorig_confirm_all_green",
-                        text=T("Confirm All Placed"), icon='CHECKBOX_HLT')
+    def _draw_marker_list(self, layout, session, markers, kind):
+        if any(not m.confirmed and is_position_placed(m.position) for n, m in markers):
+            layout.operator("boneforge.autorig_confirm_all_green",
+                            text=T("Confirm All Placed"), icon='CHECKBOX_HLT')
+        for name, marker in markers:
+            if name == OPTIONAL_BODY_MARKERS[0]:
+                layout.label(text=T("Precision Markers (Optional)"))
+                layout.operator("boneforge.autorig_guess_body_markers",
+                                text=T("Guess Precision"), icon='SHADERFX').mode = 'PRECISION'
+            if kind == 'FINGER':
+                if name.startswith("FINGER_PALM_"):
+                    layout.label(text=T("Left Hand:" if name.endswith("_L") else "Right Hand:"))
+                label = FINGER_MARKER_LABELS.get(name[:-2], name)
+            else:
+                label = name.replace("_LEFT", " L").replace("_RIGHT", " R").replace("_", " ").title()
+            row = layout.row(align=True)
+            if marker.confirmed or is_position_placed(marker.position):
+                row.operator("boneforge.autorig_select_point", text=T(label),
+                             icon=_get_marker_status_icon(marker)).marker_name = name
+            else:
+                row.label(text=T(label), icon=_get_marker_status_icon(marker))
+            if name in _BODY_PAIRED_MARKERS or name in _FACE_PAIRED_MARKERS:
+                op = row.operator("boneforge.autorig_toggle_symmetry", text="",
+                                  icon='MOD_MIRROR' if marker.symmetry_locked else 'MOD_MESHDEFORM')
+                op.marker_name, op.marker_type = name, kind
+            op = row.operator("boneforge.autorig_place_marker", text="", icon='EYEDROPPER')
+            op.marker_name, op.marker_type = name, kind
+            if not marker.confirmed and is_position_placed(marker.position):
+                op = row.operator("boneforge.autorig_confirm_marker", text="", icon='CHECKMARK')
+                op.marker_name, op.marker_type = name, kind
+            if marker.confirmed or is_position_placed(marker.position):
+                op = row.operator("boneforge.autorig_reset_marker", text="", icon='LOOP_BACK')
+                op.marker_name, op.marker_type = name, kind
 
     def _draw_step_review(self, layout, context, session):
         """Draw Step: review, generation options, and Generate button."""
@@ -2604,57 +2379,48 @@ class BF_PT_WizardPanel(bpy.types.Panel):
             for warning in warnings:
                 box.label(text=warning, icon='DOT')
         else:
-            layout.label(text=T("All checks passed"), icon='CHECKMARK')
+            layout.label(text=T("Markers ready"), icon='CHECKMARK')
 
-        # ── Generation options ────────────────────────────────
-        layout.separator()
-        options_box = layout.box()
-        options_box.label(text=T("Generation Options:"))
-        options_box.prop(session, "rig_mode", text=T("Kinematics"))
-        options_box.prop(session, "generate_controllers",
-                         text=T("Generate Control Shapes"))
-
-        # ── Controller density ────────────────────────────────
-        layout.separator()
-        density_box = layout.box()
-        density_box.label(text=T("Controller Density:"))
-
-        col = density_box.column(align=True)
-        col.prop(session, "spine_segments")
-        col.prop(session, "neck_segments")
-
-        density_box.separator()
-        density_box.prop(session, "twist_bones")
-        if session.twist_bones:
-            row = density_box.row()
-            row.separator(factor=2.0)
-            row.prop(session, "twist_segments")
-
-        density_box.prop(session, "skirt_bones")
-        if session.rig_type == "BODY_AND_FACE":
-            density_box.prop(session, "face_controls")
-
-        # Skinning options (these settings existed but were never shown)
-        skin = getattr(session, "skinning_settings", None)
-        if skin is not None:
-            skin_box = layout.box()
-            skin_box.label(text=T("Skinning:"))
-            skin_box.prop(skin, "quality_target")
-            skin_box.prop(skin, "preserve_volume")
-            skin_box.prop(skin, "joint_correctives")
-
-        # Finger count display
-        finger_label = "None"
-        for val, label, desc in FINGER_COUNT_ITEMS:
-            if val == session.finger_count:
-                finger_label = label
-                break
-        density_box.label(text=f"Fingers: {finger_label}")
-
-        # ── Generate button ───────────────────────────────────
-        layout.separator()
+        from boneforge.core.helpers import options_fold
         layout.operator("boneforge.autorig_generate",
                         text=T("Generate Rig"), icon='OUTLINER_OB_ARMATURE')
+        layout.separator()
+        presets.draw_picker(layout, context, session)
+        settings = (layout if session.target_id == 'CUSTOM' else
+                    options_fold(layout, 'bc_manual_generate_settings', 'Generation Settings'))
+        if settings is not None:
+            BF_PT_WizardPanel._draw_generation_settings(self, settings, session)
+
+    def _draw_generation_settings(self, layout, session):
+        from boneforge.core.helpers import options_fold
+        skin = session.skinning_settings
+        if session.rig_type != 'FACE_ONLY':
+            bones = options_fold(layout, 'bc_target_bones', 'Skeleton')
+            if bones is not None:
+                bones.prop(session, 'spine_segments')
+                bones.prop(session, 'neck_segments')
+        if session.rig_type != 'BODY_ONLY':
+            layout.prop(session, 'generate_controllers', text=T('Generate Control Shapes'))
+        binding = options_fold(layout, 'bc_target_weights', 'Skinning')
+        if binding is not None:
+            binding.prop(skin, 'quality_target')
+            binding.prop(skin, 'max_influences')
+            binding.prop(skin, 'smooth_iterations')
+            binding.prop(skin, 'corrective_presets')
+            if session.rig_type != 'BODY_ONLY':
+                binding.prop(skin, 'face_isolation')
+            binding.prop(skin, 'preserve_volume')
+        if session.rig_type != 'FACE_ONLY':
+            controls = options_fold(layout, 'bc_target_controls', 'Optional Control Rig')
+            if controls is not None:
+                controls.prop(session, 'twist_bones')
+                if session.twist_bones:
+                    controls.prop(session, 'twist_segments')
+                controls.prop(session, 'skirt_bones')
+                if session.rig_type == 'BODY_AND_FACE':
+                    controls.prop(session, 'face_controls')
+                controls.prop(skin, 'joint_correctives')
+        presets.draw_settings(layout, session)
 
     def _draw_step_generating(self, layout, context, session):
         """Draw Step 6: generation in progress."""
@@ -2670,6 +2436,8 @@ class BF_PT_WizardPanel(bpy.types.Panel):
             )
 
         layout.separator()
+
+        presets.draw_export(layout, bpy.data.objects.get(session.generated_final_armature))
 
         # Integration checklist
         box = layout.box()
@@ -2730,7 +2498,7 @@ class BF_OT_WizardSetFingerCount(bpy.types.Operator):
 
     bl_idname = "boneforge.autorig_set_finger_count"
     bl_label = "Set Finger Count"
-    bl_options = {'REGISTER'}
+    bl_options = {'REGISTER', 'UNDO'}
 
     finger_count: IntProperty(
         name="Finger Count",
@@ -2771,6 +2539,9 @@ class BF_OT_WizardSetFingerCount(bpy.types.Operator):
                 marker.position = (0.0, 0.0, 0.0)
                 marker.confirmed = False
                 marker.confidence = 0.0
+            if session.wizard_step == STEP_FINGER_MARKERS:
+                _enter_step(context, session, STEP_FINGER_MARKERS)
+            save_session_backup(context.scene)
 
         if context.area:
             context.area.tag_redraw()
@@ -3185,12 +2956,14 @@ def _guess_face_markers_from_mesh(mesh_obj, neck_base, front_sign=-1.0):
 def _guess_finger_markers_from_mesh(mesh_obj, wrist_pos, is_left, elbow_pos=None):
     """Finger markers from the mesh: the hand's own shape when readable
     (``geo_detect.finger_markers``), else the proportional fan below."""
-    from boneforge.autorig import geo_detect
+    from boneforge.autorig import geo_detect, hand_fit
     world = mesh_obj.matrix_world
     pts = [tuple(world @ v.co) for v in mesh_obj.data.vertices]
-    found = geo_detect.finger_markers(
-        pts, tuple(wrist_pos), tuple(elbow_pos) if elbow_pos is not None else None,
-        'L' if is_left else 'R')
+    side = 'L' if is_left else 'R'
+    found = hand_fit.trace(pts, mesh_obj.data.edges, wrist_pos, elbow_pos, side)
+    if not found:
+        found = geo_detect.finger_markers(
+            pts, tuple(wrist_pos), tuple(elbow_pos) if elbow_pos is not None else None, side)
     if found:
         return {k: Vector(v) for k, v in found.items()}
     return _guess_finger_markers_fan(mesh_obj, wrist_pos, is_left)
@@ -3542,7 +3315,8 @@ class BF_OT_WizardGuessFingerMarkers(bpy.types.Operator):
 # was a duplicate of the Setup hub's child Auto-Rig Wizard sub-panel.
 # Removing it from registration deletes the duplicate without losing
 # any UI — the Setup hub renders the same draw method.
-classes = (
+classes = (*presets.classes,
+    BF_OT_WizardSelectPoint,
     BF_OT_WizardStart,
     BF_OT_WizardNext,
     BF_OT_WizardBack,
@@ -3570,6 +3344,9 @@ def register():
     for cls in classes:
         bpy.utils.register_class(cls)
 
+    bpy.types.TOPBAR_MT_file_export.append(presets.file_menu)
+    bpy.types.VIEW3D_MT_object.append(presets.object_menu)
+    locators.register()
     _draw_handle_3d = bpy.types.SpaceView3D.draw_handler_add(
         _draw_markers_3d, (), 'WINDOW', 'POST_VIEW',
     )
@@ -3581,6 +3358,9 @@ def register():
 def unregister():
     """Unregister wizard operators, panel, and viewport draw handlers."""
     global _draw_handle_3d, _draw_handle_2d
+    bpy.types.TOPBAR_MT_file_export.remove(presets.file_menu)
+    bpy.types.VIEW3D_MT_object.remove(presets.object_menu)
+    locators.unregister()
     if _draw_handle_2d is not None:
         bpy.types.SpaceView3D.draw_handler_remove(
             _draw_handle_2d, 'WINDOW',

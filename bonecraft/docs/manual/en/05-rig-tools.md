@@ -336,6 +336,20 @@ These tools appear in the BoneCraft tab in Pose Mode.
 
 ---
 
+### Overview
+
+Select an armature or one of its meshes. Open **BoneCraft → Overview**. The rig name is a menu for switching to another visible rig. **Select Rig** activates the parent rig from a mesh. **Pose Mode** selects the rig and lets you work on its bones.
+
+1. Check the detected **Rig Type**. Leave **Automatic** selected or choose Mechanical, Humanoid, Creature, VRChat Avatar or Custom for this rig. Detection uses mechanism records, cached avatar information, bone names and rigid attachments. Choose a profile manually for a mixed rig.
+2. Click **Check Rig**. Overview shows the results of the last scan. Run it again after editing targets, weights or bone settings. Checking does not change the model. The right-click menu in Pose Mode and **Object / Pose → BoneCraft · Overview** also provide Check Rig.
+3. Expand **Recommendations** if there are findings. Critical issues stay visible until fixed. Optional suggestions have **Dismiss**. Open **Dismissed** and choose **Restore** to show a suggestion again. Dismissal belongs to this rig and this set of results. A change in affected bones brings a suggestion back.
+4. Use **Select Bones** or **Select Meshes** to locate a problem. **Select Vertices** enters mesh Edit Mode and selects visible vertices without weights on deform bones. For rigid assemblies, check the selected part’s parent bone before using **Mesh to Bone**.
+5. **Organize Collections** groups unassigned bones by role. Bones that already belong to a collection stay where they are. Undo the operation if you prefer the old layout.
+
+Overview groups repeated findings and treats collection naming as optional. A constrained mechanical chain can work without a pole. Freely bending chains can still trigger a bend-direction suggestion. Only meshes linked to the rig are considered for attachment and weight checks. Humanoid and VRChat profiles enable additional character checks. Custom retains general validation without character-specific suggestions.
+
+**Review → Rig Validator** keeps the full technical report, including collection naming and pole warnings. Its warning count may be higher than the number of recommendations. **Rig Notes** remains a separate fold in Overview.
+
 ### Rig Validator
 
 **What it does:** Checks your rig against a set of rules and reports problems — naming, missing bones, broken constraints, hierarchy, weights, drivers that need Python, and the Mechanisms rules. Bone names with hyphens (such as `DEF-upper_arm.L`) pass.
@@ -344,7 +358,7 @@ These tools appear in the BoneCraft tab in Pose Mode.
 - **Run Validation** — runs every check and lists the results
 - **Export Report** — saves the results to a file
 
-The Task Board (BoneCraft tab → Overview → Task Board) shows a validator task when a check fails.
+Use [Overview](#overview) for grouped findings and selection actions.
 
 **Where to find it:** BoneCraft tab → Review → Rig Validator
 

@@ -17,6 +17,60 @@ from bpy.props import (
 from boneforge import tab_sides as _tab_sides
 
 
+# Use an add-on preference, not scene data. Opening a different file must
+# not change the user's choice, and the lock must work with no selection.
+_FRONT_OWNER = object()
+
+
+def rigs_in_front(context):
+    from .helpers import _prefs
+    return getattr(_prefs(context), 'lock_in_front', True)
+
+
+def _front_scene(context):
+    scene = getattr(context, 'scene', None)
+    if scene is None:
+        return
+    for arm in scene.objects:
+        if (arm.type == 'ARMATURE' and arm.is_editable and not arm.show_in_front
+                and not arm.is_property_readonly('show_in_front')):
+            arm.show_in_front = True
+
+
+def _front_notify():
+    if rigs_in_front(bpy.context):
+        _front_scene(bpy.context)
+
+
+def _front_lock_changed(self, context):
+    # The sidebar's context toggle bypasses the preferences editor.
+    # Mark the change for the host's normal preference saving policy.
+    context.preferences.is_dirty = True
+    if self.lock_in_front:
+        _front_scene(context)
+    elif getattr(context, 'active_object', None) is not None:
+        # The same button must switch the visible rig off when unlocked.
+        # Other armatures keep their individual display settings.
+        from .armature import find_avatar_armature
+        arm = find_avatar_armature(context)
+        if arm and arm.is_editable and not arm.is_property_readonly('show_in_front'):
+            arm.show_in_front = False
+
+
+def _watch_front():
+    # Native In Front checkboxes in other panels can also change the flag.
+    # Subscribe only to that property, never scan the scene on frame updates.
+    bpy.msgbus.clear_by_owner(_FRONT_OWNER)
+    bpy.msgbus.subscribe_rna(key=(bpy.types.Object, 'show_in_front'),
+                             owner=_FRONT_OWNER, args=(), notify=_front_notify)
+
+
+@bpy.app.handlers.persistent
+def _front_on_load(_unused):
+    _watch_front()
+    _front_notify()
+
+
 def _on_language_change(self, context):
     """Force all 3D viewport side panels (Tool Shelf and sidebar) to redraw on language switch."""
     from boneforge.i18n import T  # noqa: trigger cache reset
@@ -398,6 +452,12 @@ class BoneForgePreferences(bpy.types.AddonPreferences):
         name="Right", description="Minimum width of the right sidebar, in pixels at 1x UI scale",
         default=260, min=100, max=800, update=_shelf_width_changed,
     )
+    lock_in_front: BoolProperty(
+        name="Always Show Rigs in Front",
+        description="Show all editable rigs in front and keep new rigs in front. "
+                    "Turn off for the active rig and future rigs",
+        default=True, update=_front_lock_changed,
+    )
     show_helpers: BoolProperty(
         name="Show Helpers",
         description="Show BoneCraft's teaching text: what / when lines, 'How this works' notes "
@@ -426,6 +486,7 @@ class BoneForgePreferences(bpy.types.AddonPreferences):
         help_box = layout.box()
         help_box.label(text=T("Helpers"), icon='INFO')
         help_box.prop(self, "show_helpers")
+        help_box.prop(self, "lock_in_front", text=T("Always Show Rigs in Front"))
         layout.separator(factor=0.5)
 
         # v3.3.1: Tools list driven by the registry. Two-column split
@@ -556,8 +617,14 @@ classes = (BoneForgePreferences,)
 def register():
     for cls in classes:
         bpy.utils.register_class(cls)
+    _watch_front()
+    if _front_on_load not in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.append(_front_on_load)
 
 
 def unregister():
+    bpy.msgbus.clear_by_owner(_FRONT_OWNER)
+    if _front_on_load in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(_front_on_load)
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)

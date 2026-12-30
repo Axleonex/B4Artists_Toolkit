@@ -224,7 +224,7 @@ def export_with_profile(context, profile_id, filepath, action_mode='ACTIVE',
         set_action_interpolation(armature.animation_data.action, interpolation)
 
     restore_root = None
-    if root_motion and profile.get("root_motion") and profile.get("custom_root") \
+    if not bone_naming.startswith("WIZARD_") and root_motion and profile.get("root_motion") and profile.get("custom_root") \
             and armature is not None:
         root_bone = armature.data.bones.get(profile["custom_root"])
         if root_bone is not None and not root_bone.use_deform:
@@ -236,34 +236,51 @@ def export_with_profile(context, profile_id, filepath, action_mode='ACTIVE',
     tpose_state = None
     prev_sel = list(context.selected_objects)
     prev_active = context.view_layer.objects.active
-    if t_pose and armature is not None:
-        from boneforge.io_hub import tpose
-        meshes = _deformed_meshes(context, armature)
-        if context.mode != 'OBJECT':
-            bpy.ops.object.mode_set(mode='OBJECT')
-        arm2, copies, _moved = tpose.make_tpose_copies(armature, meshes, context)
-        tpose_state = (armature, meshes, arm2, copies)
-        for o in context.view_layer.objects:
-            o.select_set(False)
-        for o in [arm2] + copies:
-            o.select_set(True)
-        context.view_layer.objects.active = arm2
-        action_mode = 'NONE'
-
     try:
+        if t_pose and armature is not None:
+            from boneforge.io_hub import tpose
+            meshes = _deformed_meshes(context, armature)
+            if context.mode != 'OBJECT':
+                bpy.ops.object.mode_set(mode='OBJECT')
+            arm2, copies, _moved = tpose.make_tpose_copies(armature, meshes, context)
+            tpose_state = (armature, meshes, arm2, copies)
+            for o in context.view_layer.objects:
+                o.select_set(False)
+            for o in [arm2] + copies:
+                o.select_set(True)
+            context.view_layer.objects.active = arm2
+            action_mode = 'NONE'
+
         from boneforge.io_hub.bone_naming import export_copies
-        with export_copies(context, context.selected_objects, bone_naming):
+        with export_copies(context, context.selected_objects, bone_naming) as export_objects:
+            if bone_naming.startswith('WIZARD_') and root_motion:
+                # Deform-only exporters must include an explicitly requested
+                # root. Set this flag only on the disposable export armature.
+                for obj in export_objects.values():
+                    if obj.type == 'ARMATURE':
+                        root = obj.data.bones.get('root') or obj.data.bones.get('Root')
+                        if root:
+                            root.use_deform = True
             if profile["container"] == 'FBX':
                 kwargs = profile_to_fbx_kwargs(profile)
                 kwargs.update(resolve_action_kwargs(action_mode))
-                bpy.ops.export_scene.fbx(filepath=filepath, use_selection=True,
+                if bone_naming.startswith('WIZARD_') and any(
+                        ob.type == 'MESH' and ob.data.shape_keys for ob in context.selected_objects):
+                    kwargs['use_mesh_modifiers'] = False
+                result = bpy.ops.export_scene.fbx(filepath=filepath, use_selection=True,
                                          **kwargs)
             else:
                 kwargs = profile_to_gltf_kwargs(profile)
+                if bone_naming.startswith('WIZARD_'):
+                    kwargs['export_apply'] = False
+                    if action_mode == 'ACTIVE':
+                        kwargs['export_animation_mode'] = 'ACTIVE_ACTIONS'
                 if action_mode == 'NONE':
                     kwargs["export_animations"] = False
-                bpy.ops.export_scene.gltf(filepath=filepath, use_selection=True,
-                                          **kwargs)
+                result = bpy.ops.export_scene.gltf(filepath=filepath, use_selection=True,
+                                                    **kwargs)
+            if 'FINISHED' not in result:
+                raise RuntimeError('Export was cancelled')
     except Exception as exc:
         return False, "Export failed: %s" % exc
     finally:
